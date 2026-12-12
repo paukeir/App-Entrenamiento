@@ -92,7 +92,18 @@ export class CloudClient {
       signal: AbortSignal.timeout(15000),
     });
     if (!response.ok) {
-      const error = new Error(response.status === 401 ? 'La sesión ha caducado. Vuelve a entrar en tu cuenta.' : response.status === 409 ? 'Los datos han cambiado en otro dispositivo. Se volverán a comprobar.' : 'No se ha podido conectar con tu cuenta. Tus cambios siguen guardados en este dispositivo.');
+      const code = path.startsWith('/auth/v1/') ? (await response.json().catch(() => null))?.code : null;
+      const authMessages = new Map([
+        ['email_not_confirmed', 'Tu cuenta está pendiente de confirmar. Revisa el correo de confirmación de RITMO.'],
+        ['invalid_credentials', 'El correo o la contraseña de RITMO no coinciden. Si aún no tienes cuenta, pulsa Crear cuenta.'],
+        ['over_email_send_rate_limit', 'Supabase ha limitado temporalmente el envío de correos. Espera antes de volver a solicitar la confirmación.'],
+        ['over_request_rate_limit', 'Se han hecho demasiados intentos. Espera antes de volver a intentarlo.'],
+        ['email_address_not_authorized', 'El servicio de correo de Supabase no puede enviar confirmaciones a esta dirección. Revisa la configuración de correo del proyecto.'],
+        ['email_address_invalid', 'Supabase no admite esa dirección de correo. Revisa que esté escrita correctamente.'],
+        ['signup_disabled', 'El registro de nuevas cuentas está desactivado en Supabase.'],
+        ['unexpected_failure', 'Supabase encontró un error al procesar la cuenta. Revisa el registro de Authentication del proyecto.'],
+      ]);
+      const error = new Error(authMessages.get(code) ?? (response.status === 401 ? 'La sesión ha caducado. Vuelve a entrar en tu cuenta.' : response.status === 409 ? 'Los datos han cambiado en otro dispositivo. Se volverán a comprobar.' : 'No se ha podido conectar con tu cuenta. Tus cambios siguen guardados en este dispositivo.'));
       error.status = response.status; throw error;
     }
     return response.status === 204 ? null : response.json();
