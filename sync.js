@@ -33,13 +33,17 @@ export function mergeTraining(base, local, remote, preference) {
   const result = {
     ...mapMerge(base, local, remote, 'Preferencias'),
     version: 1,
+    ...(['checkIns','planArchive'].reduce((merged,key)=>{
+      if(base[key]||local[key]||remote[key])merged[key]=mapMerge(base[key]||{},local[key]||{},remote[key]||{},key);
+      return merged;
+    },{})),
     plans: mapMerge(base.plans, local.plans, remote.plans, 'Plan'),
     reports: Object.values(mapMerge(byId(base.reports), byId(local.reports), byId(remote.reports), 'Reporte')),
     corrections: [...new Set([...(local.corrections || []), ...(remote.corrections || [])])],
   };
   // The document-level properties above are merged separately below; plans and
   // reports must not count as conflicts when different entries were edited.
-  const actualConflicts = conflicts.filter(path => path !== 'Preferencias: plans' && path !== 'Preferencias: reports' && path !== 'Preferencias: corrections');
+  const actualConflicts = conflicts.filter(path => path !== 'Preferencias: plans' && path !== 'Preferencias: reports' && !['Preferencias: corrections','Preferencias: checkIns','Preferencias: planArchive'].includes(path));
   if (actualConflicts.length && !preference) throw new SyncConflict(actualConflicts);
   // Reports created independently for the same date require explicit review.
   const dates = new Map();

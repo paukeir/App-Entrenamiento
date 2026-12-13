@@ -4,8 +4,9 @@ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'
 try {
 const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[];
 page.on('pageerror',error=>errors.push(error.message));await page.clock.install({time:new Date('2026-11-02T11:00:00Z')});
+await page.route('**/app-config.js*',r=>r.fulfill({contentType:'text/javascript',body:"export const cloudConfig={url:'',publishableKey:''};"}));
 await page.goto(process.env.RITMO_TEST_URL||'http://127.0.0.1:5173/');
-await page.getByRole('heading',{name:'Tu próximo paso.'}).waitFor();
+await page.getByRole('heading',{name:'Mi semana'}).waitFor();
 await page.locator('[data-action="workout"][data-date="2026-11-03"]').click();
 assert.equal(await page.locator('.workout-exercise').count(),7);
 assert.match(await page.locator('dialog#editor').innerText(),/Prensa de piernas/);
@@ -13,7 +14,7 @@ assert.match(await page.locator('dialog#editor').innerText(),/8–10 kg por mano
 await page.locator('.exercise-media summary').first().click();
 await page.waitForFunction(()=>Array.from(document.querySelector('.exercise-media').querySelectorAll('img')).every(i=>i.complete&&i.naturalWidth>0));
 
-await page.getByRole('button',{name:'Registrar sesión',exact:true}).click();
+await page.locator('#editor').getByRole('button',{name:'Registrar sesión',exact:true}).click();
 assert.equal(await page.locator('.exercise').count(),7);
 assert.equal(await page.locator('[name="date"]').inputValue(),'2026-11-03');
 assert.equal(await page.locator('[name="weight-0-0"]').inputValue(),'');

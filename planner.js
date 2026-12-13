@@ -1,6 +1,7 @@
+import {adjustPlyometricPlan} from './plyometrics.js';
 import {progressExercise,refreshFutureLoads} from './progression.js';
 import {revisedWeek} from './plan-updates.js';
-import { addDays, monday, weekDates, planFor, reportFor, validateData, firstWeek } from './model.js';
+import { addDays, monday, weekDates, planFor, reportFor, validateData, firstWeek, fitsAvailability } from './model.js';
 
 const pending = plan => /por definir|pendiente de plan/i.test(plan.title);
 export function planningReadiness(data, sourceDate) {
@@ -11,8 +12,8 @@ export function planningReadiness(data, sourceDate) {
   if (plans.some((p, i) => p.type !== 'rest' && (!data.plans[dates[i]] || pending(p)))) return { ready: false, reason: 'Falta el plan completo de esta semana. Completa los días pendientes para tener una base real.' };
   if (plans.some((p, i) => p.type !== 'rest' && !reportFor(data, dates[i]))) return { ready: false, reason: 'Registra cada sesión prevista como completada, parcial o no realizada. Después se preparará la siguiente semana.' };
   const reports = data.reports.filter(r => dates.includes(r.date));
-  if (reports.some(r => r.feeling === 'Molestias')) return { ready: false, reason: 'Has registrado molestias. Revisa la recuperación y ajusta el plan antes de continuar automáticamente.' };
-  if (plans.some(p => p.type === 'run' && !(p.distanceKm > 0))) return { ready: false, reason: 'Faltan distancias previstas de running. No se inventarán kilómetros para la próxima semana.' };
+  if (reports.some(r => r.feeling === 'Molestias') || dates.some(date=>data.checkIns?.[date]?.pain)) return { ready: false, reason: 'Has registrado molestias. Revisa la recuperación y ajusta el plan antes de continuar automáticamente.' };
+  if (plans.some(p => p.type === 'run' && !(p.distanceKm > 0) && !(p.durationMinutes > 0))) return { ready: false, reason: 'Faltan distancias o duraciones previstas de running para usar como referencia.' };
   if (plans.some(p => p.type === 'gym' && !p.exercises?.length)) return { ready: false, reason: 'Faltan los ejercicios previstos de una sesión de gimnasio.' };
   return { ready: true, reason: 'Base completa. Se puede preparar la siguiente semana.' };
 }
@@ -33,7 +34,10 @@ export function prepareNextWeek(data, sourceDate) {
   if (target.some(date => data.plans[date] || reportFor(data, date))) return { data, generated: false, reason: 'La siguiente semana ya tiene planes o reportes. Se conservan tus cambios.' };
   const reports = data.reports.filter(r => source.includes(r.date));
   const afterRace=source.some(date=>planFor(data,date).intensity==='carrera'&&reportFor(data,date)?.status==='completed');
-  const fatigue = afterRace || reports.some(r => r.feeling === 'Cansado' || r.rpe >= 8 || r.status !== 'completed');
+  const fatigue = afterRace || source.some(date=>{
+    const entry=data.checkIns?.[date];
+    return entry?.fatigue>=4||entry?.muscleFatigue>=4||entry?.sleep<=2||entry?.energy<=2;
+  }) || reports.some(r => r.feeling === 'Cansado' || r.rpe >= 8 || r.status !== 'completed');
   const events = (data.profile.events || []).filter(e => e.confirmed && e.date >= target[0] && e.date <= target[6]);
   if (events.length > 1 || events.some(e => e.date !== target[6])) return { data, generated: false, reason: 'La distribución de carreras requiere una revisión: el automatismo actual contempla una carrera en domingo.' };
   const nearbyRace = (data.profile.events || []).some(e => e.confirmed && e.date >= target[0] && e.date <= addDays(target[6], 7));
@@ -41,7 +45,7 @@ export function prepareNextWeek(data, sourceDate) {
   const factor = events.length ? 0.65 : fatigue ? 0.8 : progress ? 1.05 : 1;
   const reason = events.length ? 'Semana de carrera: se reduce un 35% el volumen de los rodajes previos y se evita intensidad adicional.' : fatigue ? (afterRace?'Semana posterior a competición: volumen de running reducido un 20% y fuerza de recuperación.':'Fatiga, esfuerzo alto o sesión incompleta: volumen de running reducido un 20%.') : progress ? 'Dos semanas completas con sensaciones favorables y esfuerzo ≤6/10: aumento máximo del 5% en distancia, manteniendo el esfuerzo.' : 'Se mantiene la carga: todavía no hay dos semanas completas de datos favorables para subirla.';
   const next = structuredClone(data);
-  const easyReference = source.map(date => planFor(data, date)).filter(p => p.type === 'run' && p.intensity !== 'carrera' && p.distanceKm > 0);
+  const easyReference = source.map(date => planFor(data, date)).filter(p => p.type === 'run' && p.intensity !== 'carrera' && (p.distanceKm > 0||p.durationMinutes > 0));
   if (source.some(date => planFor(data, date).intensity === 'carrera') && !easyReference.length) return { data, generated: false, reason: 'Falta un rodaje de referencia para volver a entrenar después de la carrera.' };
   target.forEach((date, i) => {
     const previous = planFor(data, source[i]);
@@ -54,11 +58,17 @@ export function prepareNextWeek(data, sourceDate) {
     if (previous.sessionInstructions) plan.details = previous.sessionInstructions;
     if (previous.optionalRace || previous.intensity === 'carrera') {
       plan.title = 'Rodaje suave · recuperación'; plan.intensity = 'suave'; plan.sport='run';
-      if (previous.intensity === 'carrera') { plan.distanceKm = Math.min(...easyReference.map(p => p.distanceKm)); plan.maxDistanceKm = null; }
+      if (previous.intensity === 'carrera') {
+        const distances=easyReference.filter(p=>p.distanceKm>0).map(p=>p.distanceKm);
+        plan.distanceKm=distances.length?Math.min(...distances):null;
+        plan.maxDistanceKm=null;
+        plan.durationMinutes=plan.distanceKm?null:Math.min(...easyReference.map(p=>p.durationMinutes));
+      }
       plan.details = 'Rodaje cómodo. Se usa una distancia de rodaje previa como referencia; la carrera anterior no se repite automáticamente.';
     }
     if (plan.type === 'run') {
-      plan.distanceKm = (progress?Math.floor(plan.distanceKm * factor * 10 + 1e-8):Math.round(plan.distanceKm * factor * 10)) / 10;
+      if(plan.durationMinutes>0&&(fatigue||events.length))plan.durationMinutes=Math.max(1,Math.floor(plan.durationMinutes*factor));
+      if(plan.distanceKm>0)plan.distanceKm = (progress?Math.floor(plan.distanceKm * factor * 10 + 1e-8):Math.round(plan.distanceKm * factor * 10)) / 10;
       if (plan.maxDistanceKm) plan.maxDistanceKm = (progress?Math.floor(plan.maxDistanceKm * factor * 10 + 1e-8):Math.round(plan.maxDistanceKm * factor * 10)) / 10;
       if (factor !== 1 && plan.intensity === 'suave') plan.title = 'Rodaje suave';
       if (fatigue || events.length) { plan.intensity = 'suave'; plan.title = 'Rodaje suave · recuperación'; plan.details = 'Ritmo cómodo, sin series ni trabajo rápido. Acorta o detén la sesión si aparecen molestias.'; }
@@ -70,11 +80,26 @@ export function prepareNextWeek(data, sourceDate) {
       plan.exercises = plan.exercises.map(e => ({ ...e, sets: e.lowerBody || fatigue ? Math.max(1, e.sets - 1) : e.sets, note: e.note + ' Esta semana no aumentes carga y conserva al menos 3 repeticiones en reserva.' }));
       plan.details += '\nSemana de descarga: menos series, sin llegar al fallo y sin estrenar cargas.';
     }
+    if(plan.type==='plyo')plan=adjustPlyometricPlan(plan,data.reports,date,{hold:fatigue||nearbyRace});
+    if(['swim','bike'].includes(plan.type)){
+      const reference=reports.find(r=>r.date===source[i]&&r.type===plan.type);
+      if(reference?.status==='completed'&&reference.distance>0){
+        const scale=(fatigue||events.length)?0.8:1;
+        plan.distanceKm=Math.max(.01,Math.floor(reference.distance*scale*100)/100);
+        plan.intensity='suave';
+        plan.details=plan.type==='swim'?'Técnica y resistencia aeróbica de crol. Haz pausas cómodas entre bloques.':'Base aeróbica en terreno cómodo. Mantén un pedaleo fluido.';
+        plan.rationale=scale<1?'Se reduce la distancia registrada en la disciplina para facilitar la recuperación.':'Usa la última distancia completada en la disciplina. Conserva intensidad aeróbica y revisa cómo recuperas.';
+      }
+    }
+    if(!fitsAvailability(data,date,plan))plan={
+      type:'rest',title:'Descanso · disponibilidad',details:'La sesión de referencia no encaja en el tiempo o los recursos disponibles para este día.',
+      source:'rules',basedOnWeek:source[0],rationale:reason,
+    };
     next.plans[date] = plan;
   });
   if (events.length) {
     const race = events[0];
-    next.plans[race.date] = { type: 'run', title: race.name, distanceKm: race.distanceKm, intensity: 'carrera', details: 'Carrera confirmada en tu calendario. No se asigna un ritmo objetivo automático. Ajusta el esfuerzo a la recuperación y las sensaciones.', source: 'rules', basedOnWeek: source[0], rationale: reason };
+    next.plans[race.date] = { type: 'run', title: race.name, distanceKm: race.distanceKm||null, sport: race.sport||'run', intensity: 'carrera', details: 'Carrera confirmada en tu calendario. No se asigna un ritmo objetivo automático. Ajusta el esfuerzo a la recuperación y las sensaciones.', source: 'rules', basedOnWeek: source[0], rationale: reason };
   }
   next.planningLog = [...(next.planningLog || []), { week: target[0], basedOnWeek: source[0], reason }];
   return { data: validateData(next), generated: true, reason, week: target[0] };

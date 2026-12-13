@@ -18,7 +18,7 @@ try{
  await page.locator('.day-card [data-action=workout][data-date="2026-11-10"]').click();
  assert.equal(await page.locator('.workout-exercise').count(),6);
  assert.match(await page.locator('#editor').innerText(),/250 m suaves/);
- await page.getByRole('button',{name:'Registrar sesión',exact:true}).click();
+ await page.locator('#editor').getByRole('button',{name:'Registrar sesión',exact:true}).click();
  await page.locator('[name=status]').selectOption('partial');
  await page.locator('[name=weight-1-0]').fill('15');
  await page.locator('[name=meters-1-0]').fill('30');
@@ -32,7 +32,7 @@ try{
   localStorage.setItem('ritmo.v1',JSON.stringify(d));
  });
  await page.reload();assert.match(await page.locator('.day-card').nth(3).innerText(),/3–4 km/);
- await page.getByRole('button',{name:'Ver versiones anteriores del plan'}).click();
+ await page.getByRole('button',{name:'Versiones del plan'}).click();
  assert.match(await page.locator('#editor').innerText(),/Activación antigua/);
  await page.getByRole('button',{name:'Cerrar',exact:true}).first().click();
  await page.getByRole('button',{name:'Añadir reporte'}).click();

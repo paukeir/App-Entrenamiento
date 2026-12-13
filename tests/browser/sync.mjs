@@ -50,6 +50,16 @@ await iphone.waitForFunction(()=>document.querySelector('#account-status').textC
 assert.match(await iphone.locator('.day-card').nth(2).innerText(),/Editado sin conexión/);
 await iphone.unroute('https://test.supabase.co/rest/**');await sync(iphone);await sync(mac);
 assert.match(await mac.locator('.day-card').nth(2).innerText(),/Editado sin conexión/);
+// A screenshot remains attached when the same account opens it on another device.
+await mac.locator('[data-action=report][data-date="2026-11-05"]').click();
+const png=await mac.evaluate(()=>document.createElement('canvas').toDataURL('image/png').split(',')[1]);
+await mac.locator('#split-photos').setInputFiles({name:'parciales.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
+await mac.getByAltText('Captura de parciales 1').waitFor();
+await mac.getByRole('button',{name:'Guardar reporte'}).click();
+await sync(mac);await sync(iphone);
+await iphone.locator('[data-action=report][data-date="2026-11-05"]').click();
+await iphone.getByAltText('Captura de parciales 1').waitFor();
+await iphone.getByRole('button',{name:'Cerrar',exact:true}).click();
 // Sign out then sign in with another account: the first user's local data is not uploaded.
 await mac.locator('#account-open').click();await mac.getByRole('button',{name:'Cerrar sesión',exact:true}).click();
 await signin(mac,'second@example.test');await sync(mac);

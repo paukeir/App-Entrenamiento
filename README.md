@@ -58,3 +58,19 @@ Las zonas Z1–Z5 se introducen en minutos desde el reloj: no se reconstruyen co
 Las estimaciones son extrapolaciones de Riegel (exponente 1,06) desde la última carrera de los últimos 90 días, completada con distancia, duración y esfuerzo ≥8/10. Se identifica la referencia. No equivalen a predicciones de Garmin/VO₂ máx.; ±5% es un margen ilustrativo, no estadístico. Los rodajes suaves y HYATLON se excluyen. Sin referencia suficiente no se muestra una marca.
 
 Las futuras rutinas con origen `rules` recogen las cargas reales; no se cambian automáticamente los planes manuales ni las prescripciones acordadas. En Editar plan se configura el incremento disponible por ejercicio (no superior al 10% de la carga actual) y al reportar se indican las repeticiones en reserva. No se acumulan subidas al recargar la app. Los bloques por metros del HYATLON se pueden registrar por tanda.
+
+## Ajustes dentro de la semana
+
+Desde Hoy o desde una sesión de la semana, abre **Ajustar entrenamiento**. Puedes elegir una situación o escribir una frase breve para que el entrenador la interprete. Las propuestas se calculan localmente con el calendario confirmado, las sesiones recientes, las sensaciones y la disponibilidad. Revisa los días afectados y el motivo antes de aplicar. El archivo conserva las versiones anteriores y los reportes completados o parciales se mantienen. Si se registra una omisión, el reporte conserva la sesión prevista.
+
+Las preferencias de acceso, descanso y duración máxima se editan en **Mi objetivo**. Las sensaciones de hoy son opcionales. Un registro de dolor detiene la promoción automática de carga y permite proponer recuperación. El motor semanal conserva el requisito de una semana registrada y aprobada como referencia.
+
+## Incorporar historial sin restaurar la cuenta
+
+**Incorporar historial** lee un archivo JSON con formato `ritmo-training-1` y muestra los reportes, planes y competiciones que se añadirían. Las coincidencias de fecha o identificador conservan el reporte existente. Tampoco se sobrescriben planes previos. Los datos se guardan mediante el flujo habitual y se sincronizan si la cuenta está conectada. El archivo de aportaciones personales se mantiene fuera de los archivos públicos del repositorio y del build.
+
+## Semana, parciales y pliometría
+
+Hoy muestra desde la fecha actual hasta el domingo. Mi semana conserva los siete días y el acceso al archivo del plan. En los días registrados, la fila muestra la actividad realizada y el reporte conserva su referencia prevista. Puedes adjuntar hasta tres capturas comprimidas de los parciales. Se guardan con el reporte y se incluyen en las copias y la sincronización. El tamaño total se limita al espacio admitido por el documento de la cuenta.
+
+Al guardar un cambio, la revisión de carga puede proponer reducciones en días pendientes. La propuesta permite elegir los cambios y guarda el plan anterior cuando los aceptas. La pliometría usa contactos registrados, técnica, esfuerzo y molestias para orientar la progresión. Los tres tiempos de una carrera se guardan por separado cuando están disponibles.
