@@ -11,7 +11,11 @@ try {
  await page.getByRole('heading',{name:'Mi semana'}).waitFor();
  assert.equal(await page.locator('.day-card').count(),6);
  assert.equal(await page.locator('.day-card[aria-current="date"] strong').first().textContent(),'3');
- await page.locator('[data-action="report"][data-date="2026-11-03"]').click();
+ const current=page.locator('.day-card[aria-current="date"]');
+ assert.equal(await current.locator('[data-action=plan]').count(),0);
+ assert.equal(await current.getByRole('button',{name:'Registrar entrenamiento'}).count(),1);
+ assert.ok(await current.evaluate(row=>parseFloat(getComputedStyle(row.querySelector('.register-training')).fontSize)>parseFloat(getComputedStyle(row.querySelector('.text-btn')).fontSize)));
+ await current.getByRole('button',{name:'Registrar entrenamiento'}).click();
  await page.locator('#report-type').selectOption('run');
  await page.locator('[name=distance]').fill('6');
  const image=await page.evaluate(()=>{
@@ -31,6 +35,7 @@ try {
  await page.getByAltText('Captura de parciales 1').waitFor();
  await page.getByRole('button',{name:'Cerrar',exact:true}).click();
  await page.getByRole('link',{name:'Mi semana'}).click();
+ await page.locator('.day-card').nth(6).waitFor();
  assert.equal(await page.locator('.day-card').count(),7);
  assert.equal(await page.locator('.hero,.planning-banner').count(),0);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);

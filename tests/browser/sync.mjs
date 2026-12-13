@@ -33,7 +33,7 @@ async function signin(page,email='owner@example.test'){
  await page.locator('#account-open').click();await page.locator('#account-form [name=email]').fill(email);await page.locator('#account-form [name=password]').fill('test-password-123');await page.getByRole('button',{name:'Entrar',exact:true}).click();try{await page.locator('#account-dialog').waitFor({state:'hidden',timeout:5000});}catch(e){console.log('AUTH',await page.locator('#account-dialog').innerText(),JSON.stringify(requests));throw e;}
 }
 async function sync(page){await page.locator('#account-open').click();await page.getByRole('button',{name:'Actualizar ahora'}).click();await page.waitForFunction(()=>document.querySelector('#account-status').textContent.includes('Actualizado en tus dispositivos'));}
-async function edit(page,date,title){await page.locator(`.day-card [data-action=plan][data-date="${date}"]`).click();await page.locator('#session-form [name=title]').fill(title);await page.getByRole('button',{name:'Guardar plan',exact:true}).click();}
+async function edit(page,date,title){await page.locator(`.day-card [data-action=workout][data-date="${date}"]`).click();await page.locator('#editor').getByRole('button',{name:'Editar plan'}).click();await page.locator('#session-form [name=title]').fill(title);await page.getByRole('button',{name:'Guardar plan',exact:true}).click();}
 const mac=await setup({width:1440,height:1000}),iphone=await setup({width:390,height:844});
 await signin(mac);await sync(mac);assert.equal(docs.size,1);
 await signin(iphone);await sync(iphone);

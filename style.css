@@ -59,16 +59,25 @@
 .week-grid.week-rows { display: grid; grid-template-columns: minmax(0,1fr); gap: .6rem; margin-block: 1rem 1.5rem; }
 .week-rows .day-card { display: grid; grid-template-columns: 4.5rem minmax(0,1fr) auto; align-items: start; gap: .4rem; }
 .week-rows .day-heading { border: 0; align-self: stretch; align-content: start; }
-.week-rows .day-body { min-width: 0; padding-block: .8rem; }
+.week-rows .day-body { min-width: 0; padding-block: .85rem; }
+.week-rows .day-heading span { font-size: .875rem; }
+.week-rows .day-heading strong { font-size: 1.65rem; }
+.week-rows .day-body .badge { font-size: .75rem; }
+.week-rows .day-body h3 { font-size: 1.2rem; line-height: 1.3; }
+.week-rows .day-body p { font-size: 1rem; line-height: 1.5; color: inherit; }
+.week-rows .day-body small, .week-rows .day-body .status { font-size: .85rem; }
 .week-rows .day-body p:empty { display: none; }
-.week-rows .day-actions { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: .4rem .8rem; max-width: 18rem; padding: .8rem; }
-.week-rows .day-actions .card-btn { width: auto; margin: 0; }
+.week-rows .day-actions { display: grid; justify-items: end; gap: .5rem; padding: .8rem; }
+.week-rows .day-actions .text-btn { font-size: .85rem; }
+.week-rows .register-training { font-size: .95rem; font-weight: 800; min-height: 44px; text-align: center; }
+.week-rows .is-today .register-training { outline: 2px solid #769652; outline-offset: 2px; margin: 2px; }
+.week-rows .is-today .register-training:focus-visible { outline: 3px solid #87a83c; }
 .week-rows .is-today { border: 2px solid #769652; }
 .week-rows .is-today .day-heading strong { border-radius: .55rem; background: var(--green); color: white; padding: .15rem .4rem; }
 .week-rows .is-today h3 { font-weight: 800; }
 @media (max-width: 670px) {
  .week-rows .day-card { grid-template-columns: 3.4rem minmax(0,1fr); }
- .week-rows .day-actions { grid-column: 2; justify-content: flex-start; max-width: none; padding: 0 .75rem .65rem 0; }
+ .week-rows .day-actions { grid-column: 2; justify-items: start; padding: 0 .75rem .85rem 0; }
 }
 .split-photos { display: grid; grid-template-columns: repeat(auto-fit,minmax(7rem,1fr)); gap: .75rem; }
 .split-photos figure { margin: 0; min-width: 0; }

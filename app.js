@@ -31,9 +31,8 @@ function sessionCard(date){
  ${current&&data.checkIns?.[today]?`<small>${esc(checkInSummary(data.checkIns[today]))}</small>`:''}
  ${report?`<span class="status ${report.status}">${statuses[report.status]}</span>`:''}</div>
  <div class="day-actions">
- ${!report&&plan.type!=='rest'?`<button class="text-btn" data-action="workout" data-date="${date}">Ver entrenamiento</button>`:''}
- ${report||plan.type!=='rest'?`<button class="card-btn" data-action="report" data-date="${date}">${report?'Ver / editar reporte':'Registrar sesión'}</button>`:''}
- <button class="text-btn" data-action="plan" data-date="${date}" aria-label="Editar plan del ${date}">Editar plan</button>
+ <button class="primary register-training" data-action="report" data-date="${date}">${report?'Ver registro':'Registrar entrenamiento'}</button>
+ <button class="text-btn" data-action="workout" data-date="${date}">${plan.type==='rest'?'Ver día':'Ver entrenamiento'}</button>
  ${date<=today&&(current||plan.type!=='rest')?`<button class="text-btn" data-action="adjust" data-date="${date}">Ajustar sesión</button>`:''}
  ${current?`<button class="text-btn" data-action="check-in">Sensaciones de hoy</button>`:''}
  </div></article>`;
