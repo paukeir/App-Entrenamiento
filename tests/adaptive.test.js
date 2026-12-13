@@ -117,3 +117,22 @@ test('Una sesión realizada exigente reduce el trabajo de piernas del día sigui
  assert.equal(data.plans['2026-12-10'].intensity,'series');
  assert.equal(acceptAdjustment(data,proposal,'test').planArchive.test['2026-12-10'].intensity,'series');
 });
+
+test('La recuperación del 14 al 20 se incorpora una vez y conserva sesiones registradas y planes previos',async()=>{
+ const {upgradeData,validateData}=await import('../model.js');
+ const existing=initialData();
+ existing.plans['2026-12-17']=quality;
+ existing.reports.push(complete('2026-12-18',{title:'Piscina ya registrada',type:'swim'}));
+ const data=validateData(upgradeData(existing));
+ const days=Array.from({length:7},(_,i)=>'2026-12-'+(14+i));
+ assert.deepEqual(days.map(day=>data.plans[day]?.type),['rest','gym','rest','run',undefined,'rest','run']);
+ assert.equal(data.reports.at(-1).title,'Piscina ya registrada');
+ assert.equal(data.planArchive['week-2026-12-14-r1']['2026-12-17'].intensity,'series');
+ assert.equal(data.plans['2026-12-17'].distanceKm,4);
+ assert.equal(data.plans['2026-12-17'].maxDistanceKm,5);
+ assert.equal(data.plans['2026-12-20'].distanceKm,6);
+ assert.equal(data.plans['2026-12-20'].maxDistanceKm,8);
+ assert.match(upgradeData(initialData()).plans['2026-12-18'].title,/opcional/);
+ data.plans['2026-12-17'].title='Ajuste posterior';
+ assert.equal(upgradeData(data).plans['2026-12-17'].title,'Ajuste posterior');
+});

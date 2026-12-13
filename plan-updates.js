@@ -17,27 +17,50 @@ export const revisedWeek={
  '2026-11-14':{type:'run',sport:'hybrid',distanceKm:6,intensity:'carrera',title:'HYATLON',details:'Competición confirmada: HYATLON por parejas mixtas. Según el plan previo, seis tramos de 1 km de carrera intercalados con remo, farmer carry, goblet lunges, burpee broad jumps, slam ball step box over y wall balls. Mantén el reparto acordado con tu pareja. Registra las distancias y tiempos reales; no se asigna un ritmo objetivo de running a una prueba híbrida. Conserva margen para recuperar de cara al domingo.'},
  '2026-11-15':{type:'run',intensity:'carrera',distanceKm:10,title:'10K · Sagunto',details:'10 km el día después del HYATLON. Decide el esfuerzo según recuperación, fatiga y sensaciones del sábado; no se fija un intento de marca automático.'},
 };
+const recoveryRevision='week-2026-12-14-r1';
+const recoveryWeek={
+ '2026-12-14':{type:'rest',title:'Descanso',details:'Prioriza la recuperación después de la media maratón.'},
+ '2026-12-15':{type:'gym',title:'Gimnasio · tren superior moderado',details:'Usa cargas conocidas y mantén margen. Evita la fuerza exigente de piernas.',exercises:[
+  e('Jalón al pecho',2,10,'Intensidad moderada. Conserva margen.',{maxReps:12}),
+  e('Remo en máquina',2,10,'Intensidad moderada. Conserva margen.',{maxReps:12}),
+  e('Press de pecho convergente',2,10,'Intensidad moderada. Conserva margen.',{maxReps:12}),
+ ]},
+ '2026-12-16':{type:'rest',title:'Descanso',details:'Continúa con la recuperación.'},
+ '2026-12-17':{type:'run',title:'Running suave · 4–5 km',distanceKm:4,maxDistanceKm:5,intensity:'suave',details:'Ritmo conversacional. Acorta o descansa si las piernas siguen fatigadas.'},
+ '2026-12-18':{type:'swim',title:'Natación suave · opcional',intensity:'suave',details:'Técnica de crol y ritmo cómodo si te encuentras recuperado.'},
+ '2026-12-19':{type:'rest',title:'Descanso o movilidad',details:'Movilidad suave si te resulta cómoda.'},
+ '2026-12-20':{type:'run',title:'Running suave · 6–8 km',distanceKm:6,maxDistanceKm:8,intensity:'suave',details:'Ritmo conversacional. Ajusta la distancia a tu recuperación. No compenses sesiones perdidas.'},
+};
+
+function reviseWeek(next,revision,week){
+ if(next.planUpdates[revision])return false;
+ next.planArchive??={};
+ const archive=next.planArchive[revision]??={};
+ for(const [date,plan] of Object.entries(week)){
+  if(next.reports.some(report=>report.date===date))continue;
+  if(next.plans[date])archive[date]=structuredClone(next.plans[date]);
+  next.plans[date]={...structuredClone(plan),source:'agreed',revision};
+ }
+ const firstDay=Object.keys(week)[0];
+ if(next.drafts?.[firstDay]){
+  archive.draft=structuredClone(next.drafts[firstDay]);
+  delete next.drafts[firstDay];
+ }
+ next.planUpdates[revision]=true;
+ return true;
+}
+
 export function applyPlanUpdates(data){
- const next=structuredClone(data);next.planUpdates??={};
- if(next.planUpdates[planRevision])return next;
- next.planArchive??={};next.planArchive[planRevision]??={};
- for(const [date,plan] of Object.entries(revisedWeek)){
-  // A completed or partial workout is history, not a plan waiting to change.
-  if(next.reports.some(r=>r.date===date))continue;
-  if(next.plans[date])next.planArchive[planRevision][date]=structuredClone(next.plans[date]);
-  next.plans[date]={...structuredClone(plan),source:'agreed',revision:planRevision};
- }
- if(next.drafts?.['2026-11-09']){
-  next.planArchive[planRevision].draft=structuredClone(next.drafts['2026-11-09']);
-  delete next.drafts['2026-11-09'];
- }
+ const next=structuredClone(data);
+ next.planUpdates??={};
+ const novemberUpdated=reviseWeek(next,planRevision,revisedWeek);
  const events=next.profile?.events;
- if(events){
+ if(novemberUpdated&&events){
   const race=events.find(e=>e.date==='2026-11-15');
   if(race)Object.assign(race,{name:'10K · Sagunto',distanceKm:10,confirmed:true});
   else events.push({date:'2026-11-15',name:'10K · Sagunto',distanceKm:10,confirmed:true});
   if(!events.some(e=>e.date==='2026-11-14'))events.push({date:'2026-11-14',name:'HYATLON',sport:'hybrid',distanceKm:6,confirmed:true});
  }
- next.planUpdates[planRevision]=true;
+ reviseWeek(next,recoveryRevision,recoveryWeek);
  return next;
 }
