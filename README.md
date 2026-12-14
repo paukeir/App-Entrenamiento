@@ -74,3 +74,9 @@ Las preferencias de acceso, descanso y duración máxima se editan en **Mi objet
 Hoy muestra desde la fecha actual hasta el domingo. Mi semana conserva los siete días y el acceso al archivo del plan. En los días registrados, la fila muestra la actividad realizada y el reporte conserva su referencia prevista. Puedes adjuntar hasta tres capturas comprimidas de los parciales. Se guardan con el reporte y se incluyen en las copias y la sincronización. El tamaño total se limita al espacio admitido por el documento de la cuenta.
 
 Al guardar un cambio, la revisión de carga puede proponer reducciones en días pendientes. La propuesta permite elegir los cambios y guarda el plan anterior cuando los aceptas. La pliometría usa contactos registrados, técnica, esfuerzo y molestias para orientar la progresión. Los tres tiempos de una carrera se guardan por separado cuando están disponibles.
+
+## Temporada 2027
+
+El calendario migra Nantes, el triatlón de Valencia y el circuito popular una sola vez. Edita participación, prioridad, modalidad y objetivo en Mi objetivo. Las pruebas provisionales aparecen como objetivos, sin convertirse en sesiones de competición hasta confirmarlas. En Evolución, la comparación de modalidades usa las distancias de Valencia, parámetros introducidos y tiempos de transición. El informe de enero mide únicamente las sesiones registradas y distingue distancia total y distancia continua.
+
+Las referencias comunicadas sin fecha se conservan como referencias de partida y no se introducen como sesiones ficticias. Los resultados privados de la cuenta se siguen guardando en Supabase. Los valores de partida incorporados al código de esta aplicación son visibles en el repositorio. Usa las pantallas de registro para añadir métricas opcionales y actividades combinadas. La carga semanal muestra minutos, volumen por disciplina, contactos y el cálculo min × RPE donde hay datos.

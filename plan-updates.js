@@ -1,3 +1,4 @@
+import {applySeason} from './season.js';
 // Dated, explicit changes agreed with the owner, separate from training reports.
 const e=(name,sets,reps,note,extra={})=>({name,sets,reps,weight:null,unit:'total',warmup:'',note,...extra});
 export const planRevision='week-2026-11-09-r2';
@@ -62,5 +63,6 @@ export function applyPlanUpdates(data){
   if(!events.some(e=>e.date==='2026-11-14'))events.push({date:'2026-11-14',name:'HYATLON',sport:'hybrid',distanceKm:6,confirmed:true});
  }
  reviseWeek(next,recoveryRevision,recoveryWeek);
+ applySeason(next);
  return next;
 }

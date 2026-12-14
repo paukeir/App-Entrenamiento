@@ -1,11 +1,18 @@
 const normalized=name=>name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
 export function sameExercise(a,b){return (a.exerciseId&&b.exerciseId?a.exerciseId===b.exerciseId:normalized(a.name)===normalized(b.name))&&a.unit===b.unit&&(a.machineId??null)===(b.machineId??null);}
-export function progressExercise(exercise,reports,date,{deload=false,nearRace=false}={}){
+export function progressExercise(exercise,reports,date,{deload=false,nearRace=false,references=[]}={}){
  const result=structuredClone(exercise);
  if(result.unit==='segundos'||result.distanceMeters!=null)return result;
  const report=[...reports].filter(r=>r.type==='gym'&&r.sport!=='hybrid'&&r.status!=='skipped'&&r.date<date&&r.exercises?.some(e=>sameExercise(e,result))).sort((a,b)=>b.date.localeCompare(a.date))[0];
  const performed=report?.exercises.find(e=>sameExercise(e,result));
  const sets=performed?.actualSets.filter(s=>s.weight!=null&&s.reps>0)||[];
+ const reference=references.find(ref=>sameExercise(ref,result));
+ if(reference&&date>='2026-12-14'&&(!report||report.date<'2026-12-14')&&reference.weight!=null){
+  result.weight=reference.weight;
+  result.maxWeight=null;
+  result.progressionReason='Carga de referencia comunicada el 14/12/2026. La fecha real de la sesión no está disponible.';
+  return result;
+ }
  if(!sets.length)return result;
  const baseline=Math.min(...sets.map(s=>s.weight));
  result.weight=baseline;result.maxWeight=null;
@@ -25,7 +32,17 @@ export function refreshFutureLoads(data,today){
     const distance=(Date.parse(date)-Date.parse(day))/86400000;
     return distance>=0&&distance<=3&&(entry.pain||entry.muscleFatigue>=4||entry.fatigue>=4||entry.sleep<=2);
   });
-  p.exercises=p.exercises.map(e=>progressExercise(e,next.reports,date,{nearRace,deload:fatigue}));
+  p.exercises=p.exercises.map(e=>progressExercise(e,next.reports,date,{nearRace,deload:fatigue,references:next.profile?.references2027?.strength}));
  }
  return next;
+}
+
+export function latestStrengthReferences(references,reports){
+ return references.map(reference=>{
+  const matching=reports.filter(r=>r.type==='gym'&&r.status!=='skipped'&&r.date>='2026-12-14'&&r.exercises?.some(e=>sameExercise(e,reference)&&e.actualSets.some(s=>s.reps!=null||s.seconds!=null))).sort((a,b)=>b.date.localeCompare(a.date))[0];
+  const exercise=matching?.exercises.find(e=>sameExercise(e,reference));
+  if(!exercise)return reference;
+  const sets=exercise.actualSets.filter(s=>s.reps!=null||s.seconds!=null);
+  return {...reference,weight:sets.at(-1)?.weight,sets:sets.map(s=>s.reps??s.seconds),warmup:exercise.actualWarmup,origin:matching.date+' · Registro de RITMO'};
+ });
 }

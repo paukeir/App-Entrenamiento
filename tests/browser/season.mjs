@@ -1,0 +1,48 @@
+import {chromium} from 'playwright-core';
+import assert from 'node:assert/strict';
+
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
+try {
+ const page=await browser.newPage({viewport:{width:390,height:844}});
+ const errors=[];
+ page.on('pageerror',error=>errors.push(error.message));
+ await page.clock.install({time:new Date('2027-01-13T11:00:00Z')});
+ await page.goto(process.env.RITMO_TEST_URL||'http://127.0.0.1:5173/');
+ await page.getByRole('link',{name:'Mi objetivo'}).click();
+ const events=page.locator('#profile-events');
+ await events.waitFor();
+ assert.match(await events.innerText(),/Media Maratón de Nantes/);
+ const tri=events.locator('fieldset').filter({hasText:'Mediterránea Triatlón Valencia'});
+ await tri.getByLabel('Modalidad de triatlón').selectOption('sprint');
+ await page.getByRole('button',{name:'Guardar objetivo y preferencias'}).click();
+ await page.waitForFunction(()=>JSON.parse(localStorage.getItem('ritmo.v1'))?.profile.events.find(e=>e.id==='mtri-valencia-2027')?.distanceKm===26.55);
+ assert.equal(await tri.getByLabel('Estado').inputValue(),'provisional');
+ await page.locator('[data-view=hoy]').click();
+ await page.getByRole('button',{name:'Añadir reporte'}).click();
+ await page.locator('#report-type').selectOption('swim');
+ await page.locator('[name=distance]').fill('1.2');
+ await page.locator('[name=continuousMeters]').fill('450');
+ await page.getByRole('button',{name:'Guardar reporte'}).click();
+ await page.getByRole('link',{name:'Evolución'}).click();
+ await page.locator('#tri-calculator').waitFor();
+ assert.match(await page.getByText('Natación continua 450 m',{exact:false}).innerText(),/Natación total 1200 m/);
+ await page.locator('#tri-calculator [name=swim]').fill('2:10');
+ await page.locator('#tri-calculator [name=bike]').fill('27');
+ await page.locator('#tri-calculator [name=run]').fill('6:00');
+ await page.getByRole('button',{name:'Comparar modalidades'}).click();
+ assert.match(await page.locator('#tri-estimates').innerText(),/Diferencia olímpico frente a sprint/);
+ await page.locator('[data-view=hoy]').click();
+ await page.getByRole('button',{name:'Añadir reporte'}).click();
+ await page.locator('[name=date]').fill('2027-01-14');
+ await page.locator('#report-type').selectOption('brick');
+ await page.locator('[name=segment-type-0]').selectOption('bike');
+ await page.locator('[name=segment-km-0]').fill('20');
+ await page.locator('[name=transition-0]').fill('90');
+ await page.locator('[name=segment-type-1]').selectOption('run');
+ await page.locator('[name=segment-km-1]').fill('4');
+ await page.getByRole('button',{name:'Guardar reporte'}).click();
+ const segments=await page.evaluate(()=>JSON.parse(localStorage.getItem('ritmo.v1')).reports.find(r=>r.type==='brick').segments);
+ assert.deepEqual(segments.map(s=>[s.type,s.distance,s.transitionSeconds]),[['bike',20,90],['run',4,null]]);
+ assert.deepEqual(errors,[]);
+ console.log('PASS: calendario 2027, cambio a sprint, evaluación, estimaciones y sesión combinada sin métricas opcionales.');
+}finally{await browser.close();}

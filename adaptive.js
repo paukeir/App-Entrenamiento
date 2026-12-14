@@ -1,3 +1,4 @@
+import {competitionPlan} from './season.js';
 import { fitsAvailability, addDays, planFor, reportFor, validateData, weekDates } from './model.js';
 
 const easy = {type:'run', intensity:'suave', durationMinutes:20, title:'Activación suave', details:'Hasta 20 minutos a ritmo conversacional, incluida la vuelta a la calma. Si tienes molestias o las piernas pesadas, descansa.'};
@@ -134,19 +135,26 @@ export function interpretTrainingMessage(message,today){
 
 function demandingLegs(session){
  if(!session||session.status==='skipped')return false;
- if(session.type==='plyo')return true;
+ if(session.type==='plyo'||session.plyometricBlock?.some(e=>e.actualSets?.some(s=>s.contacts>0))||session.exercises?.some(e=>e.unit==='contactos'))return true;
  if(session.type==='gym')return session.exercises?.some(e=>e.lowerBody)??true;
  if(session.type==='run')return session.isRace||session.rpe>=7||['series','tempo','carrera','tirada larga'].includes(session.intensity??session.planned?.intensity)&&session.status==null;
- return ['bike','hike','other'].includes(session.type)&&session.rpe>=7;
+ return ['bike','hike','other','brick'].includes(session.type)&&(session.rpe>=7||['series','tempo','umbral','tirada larga','intenso','carrera'].includes(session.intensity));
 }
 
 export function reviewRemainingWeek(data,today,changedDate=today){
  const changes={};
- const start=changedDate>today?changedDate:today;
+ const weekStart=weekDates(changedDate>today?changedDate:today)[0];
+ const start=weekStart>today?weekStart:today;
  const evidence=[];
  for(const date of weekDates(start)){
   if(date<start||reportFor(data,date))continue;
   const plan=data.plans[date];
+  const competition=competitionPlan(date,plan,data.profile?.events||[]);
+  if(competition&&(!competition.eventId||plan?.eventId!==competition.eventId||plan.distanceKm!==competition.distanceKm||plan.title!==competition.title)){
+   changes[date]=competition;
+   evidence.push(competition.title);
+   continue;
+  }
   if(!plan||plan.type==='rest'||plan.intensity==='carrera'||data.profile?.events.some(e=>e.confirmed&&e.date===date))continue;
   const prior=addDays(date,-1);
   const previous=reportFor(data,prior)||changes[prior]||data.plans[prior];
@@ -163,7 +171,7 @@ export function reviewRemainingWeek(data,today,changedDate=today){
  }
  return {
   date:start,issue:'weekReview',today,changes,skip:null,confidence:evidence.length?'Media':'Baja',
-  reason:'Prioridad de la semana: recuperar entre cargas de piernas y respetar la disponibilidad. Revisa las reducciones propuestas antes de aplicarlas.',
+  reason:'Prioridad de la semana: recuperar entre cargas de piernas y respetar la disponibilidad y el calendario de competiciones. Revisa las reducciones propuestas antes de aplicarlas.',
   evidence:[...new Set(evidence)],
  };
 }

@@ -1,3 +1,4 @@
+import {competitionPlan,phaseFor} from './season.js';
 import {adjustPlyometricPlan} from './plyometrics.js';
 import {progressExercise,refreshFutureLoads} from './progression.js';
 import {revisedWeek} from './plan-updates.js';
@@ -38,7 +39,7 @@ export function prepareNextWeek(data, sourceDate) {
     const entry=data.checkIns?.[date];
     return entry?.fatigue>=4||entry?.muscleFatigue>=4||entry?.sleep<=2||entry?.energy<=2;
   }) || reports.some(r => r.feeling === 'Cansado' || r.rpe >= 8 || r.status !== 'completed');
-  const events = (data.profile.events || []).filter(e => e.confirmed && e.date >= target[0] && e.date <= target[6]);
+  const events = (data.profile.events || []).filter(e => e.confirmed && !e.priority && e.date >= target[0] && e.date <= target[6]);
   if (events.length > 1 || events.some(e => e.date !== target[6])) return { data, generated: false, reason: 'La distribución de carreras requiere una revisión: el automatismo actual contempla una carrera en domingo.' };
   const nearbyRace = (data.profile.events || []).some(e => e.confirmed && e.date >= target[0] && e.date <= addDays(target[6], 7));
   const progress = !fatigue && !nearbyRace && source.filter(d => planFor(data, d).type === 'run').every(d => planFor(data, d).intensity === 'suave') && goodWeek(data, source[0]) && goodWeek(data, addDays(source[0], -7));
@@ -67,6 +68,10 @@ export function prepareNextWeek(data, sourceDate) {
       plan.details = 'Rodaje cómodo. Se usa una distancia de rodaje previa como referencia; la carrera anterior no se repite automáticamente.';
     }
     if (plan.type === 'run') {
+      const completed=reports.find(r=>r.date===source[i]&&r.type==='run'&&r.status==='completed'&&!r.isRace);
+      if(previous.intensity==='suave'&&completed?.distance>0&&completed.distance<plan.distanceKm){
+        plan.distanceKm=completed.distance;plan.maxDistanceKm=null;
+      }
       if(plan.durationMinutes>0&&(fatigue||events.length))plan.durationMinutes=Math.max(1,Math.floor(plan.durationMinutes*factor));
       if(plan.distanceKm>0)plan.distanceKm = (progress?Math.floor(plan.distanceKm * factor * 10 + 1e-8):Math.round(plan.distanceKm * factor * 10)) / 10;
       if (plan.maxDistanceKm) plan.maxDistanceKm = (progress?Math.floor(plan.maxDistanceKm * factor * 10 + 1e-8):Math.round(plan.maxDistanceKm * factor * 10)) / 10;
@@ -75,7 +80,7 @@ export function prepareNextWeek(data, sourceDate) {
       // Distances, not stale interval instructions, define an increased session.
       if (progress) plan.details += '\nAjuste automático: conserva la estructura e intensidad anterior; no aumentes también el ritmo o las repeticiones de series.';
     }
-    if(plan.type==='gym'&&plan.exercises)plan.exercises=plan.exercises.map(e=>progressExercise(e,data.reports,date,{deload:fatigue,nearRace:nearbyRace}));
+    if(plan.type==='gym'&&plan.exercises)plan.exercises=plan.exercises.map(e=>progressExercise(e,data.reports,date,{deload:fatigue,nearRace:nearbyRace,references:data.profile.references2027?.strength}));
     if (plan.type === 'gym' && (fatigue || events.length)) {
       plan.exercises = plan.exercises.map(e => ({ ...e, sets: e.lowerBody || fatigue ? Math.max(1, e.sets - 1) : e.sets, note: e.note + ' Esta semana no aumentes carga y conserva al menos 3 repeticiones en reserva.' }));
       plan.details += '\nSemana de descarga: menos series, sin llegar al fallo y sin estrenar cargas.';
@@ -95,6 +100,18 @@ export function prepareNextWeek(data, sourceDate) {
       type:'rest',title:'Descanso · disponibilidad',details:'La sesión de referencia no encaja en el tiempo o los recursos disponibles para este día.',
       source:'rules',basedOnWeek:source[0],rationale:reason,
     };
+    if(plan.type==='rest'&&date>='2026-12-21'&&date<='2027-01-13'&&i===5&&!fatigue&&!events.length&&!nearbyRace){
+      const reference=data.reports.filter(r=>r.type==='bike'&&r.status==='completed'&&!r.isCommute&&r.date<date&&r.date>=addDays(date,-35)&&r.duration).sort((a,b)=>b.date.localeCompare(a.date))[0];
+      if(reference){
+        const minutes=reference.duration.split(':').reduce((sum,value)=>sum*60+Number(value),0)/60;
+        const candidate={type:'bike',title:'Bicicleta aeróbica · adaptación',details:'Pedaleo suave con el material disponible. Limita la duración a la referencia reciente.',intensity:'suave',durationMinutes:Math.min(35,Math.floor(minutes)),source:'rules',basedOnWeek:source[0],rationale:'Se incorpora una salida suave con una referencia real reciente.'};
+        if(candidate.durationMinutes>0&&fitsAvailability(data,date,candidate))plan=candidate;
+      }
+    }
+    const adjustment=competitionPlan(date,plan,data.profile.events||[]);
+    if(adjustment)plan={...adjustment,source:'rules',basedOnWeek:source[0],rationale:'Se integra la prioridad de las competiciones confirmadas.'};
+    const phase=phaseFor(date);
+    if(phase)plan.phase=phase;
     next.plans[date] = plan;
   });
   if (events.length) {
