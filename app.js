@@ -179,17 +179,36 @@ function renderProfile(){
   const finished=(event.endDate||event.date)<today||['completed','cancelled'].includes(event.status);
   (finished?past:upcoming).push(event);
  }
- $('#app').innerHTML=`<div class="page-title"><div><p class="eyebrow">LO QUE DA SENTIDO AL PLAN</p><h1>Tu objetivo, tu contexto.</h1><p>Esta información se conserva para preparar tus siguientes semanas.</p></div></div><form id="profile-form" class="profile-form">${area('objective','Objetivo actual',p.objective)}${area('context','Disponibilidad, recuperación y contexto',p.context)}<label class="check-label"><input type="checkbox" name="automaticPlanning" ${p.automaticPlanning?'checked':''}> Preparar automáticamente la siguiente semana al completar los reportes</label><p class="muted">Sin coste de IA. Se parte de la semana completa que hayas definido, respetando lunes y miércoles de descanso. Se reduce carga si hay fatiga o carrera y no se aumenta distancia sin dos semanas completas de datos favorables. Con molestias se pausa la generación. Funciona al guardar reportes o abrir la app; no necesita el chat.</p>${profileDetails(p)}${goalsFields(p.goals)}${availabilityFields(p.availability)}<h2>Próximas competiciones</h2><div id="profile-events">${upcoming.map(eventFields).join('')}</div><button type="button" class="secondary" id="add-event">＋ Añadir carrera</button>
- ${past.length?`<details class="exercise"><summary>Competiciones pasadas y canceladas</summary><ul>${[...past].sort((a,b)=>b.date.localeCompare(a.date)).map(e=>`<li>${esc(fmt(e.date,{day:'numeric',month:'short',year:'numeric'}))} · ${esc(e.name)}</li>`).join('')}</ul></details>`:''}
+ const chronological=(a,b)=>(a.competitionDay||a.date).localeCompare(b.competitionDay||b.date);
+ upcoming.sort(chronological);
+ const primary=upcoming.filter(event=>event.priority==='A');
+ $('#app').innerHTML=`<section class="primary-goals" aria-labelledby="primary-goals-title">
+ <h1 id="primary-goals-title">${primary.length===1?'Objetivo principal':'Objetivos principales'}</h1>
+ ${primary.length?primary.map(event=>`<article class="primary-goal">
+ <h2>${esc(event.name)}</h2><p>${esc(competitionDateLabel(event))} · ${event.confirmed?'Confirmado':'Provisional'}${event.distanceKm!=null?' · '+esc(event.distanceKm.toLocaleString('es-ES'))+' km':''}</p>
+ ${event.target?`<p>${esc(event.target)}</p>`:''}</article>`).join(''):'<p class="muted">Marca una competición con prioridad A para destacarla aquí.</p>'}
+ </section>
+ <form id="profile-form" class="profile-form"><h2>Próximas competiciones</h2>
+ <div id="profile-events">${upcoming.map(eventFields).join('')}</div>
+ <button type="button" class="secondary" id="add-event">＋ Añadir competición</button>
+ ${past.length?`<details class="exercise"><summary>Competiciones pasadas y canceladas</summary><ul>${[...past].sort((a,b)=>chronological(b,a)).map(e=>`<li>${esc(competitionDateLabel(e))} · ${esc(e.name)}</li>`).join('')}</ul></details>`:''}
+ <details class="exercise"><summary>Preferencias de planificación</summary>
+ <label class="check-label"><input type="checkbox" name="automaticPlanning" ${p.automaticPlanning?'checked':''}> Preparar automáticamente la siguiente semana al completar los reportes</label>
+ ${profileDetails(p)}${goalsFields(p.goals)}${availabilityFields(p.availability)}</details>
  <div class="modal-footer"><button class="primary">Guardar objetivo y preferencias</button></div></form>`;
  $('#add-event').onclick=()=>{const i=$('#profile-events').children.length;$('#profile-events').insertAdjacentHTML('beforeend',eventFields({date:'',name:'',distanceKm:null,confirmed:false},i));};
- $('#profile-form').onsubmit=event=>{event.preventDefault();const f=new FormData(event.target),next=structuredClone(data);const events=[...past];for(let i=0;i<$('#profile-events').children.length;i++){if(f.has('remove-'+i))continue;events.push(readEvent(f,i,upcoming[i]));}next.profile={...next.profile,objective:f.get('objective'),context:f.get('context'),automaticPlanning:f.has('automaticPlanning'),availability:readAvailability(f),goals:readGoals(f),events};try{validateData(next);if(save(next)){render();toast('Objetivo actualizado.');const proposal=reviewRemainingWeek(data,today);if(Object.keys(proposal.changes).length)openWeekReview(proposal);}}catch(e){toast(e.message);}};
+ $('#profile-form').onsubmit=event=>{event.preventDefault();const f=new FormData(event.target),next=structuredClone(data);const events=[...past];for(let i=0;i<$('#profile-events').children.length;i++){if(f.has('remove-'+i))continue;events.push(readEvent(f,i,upcoming[i]));}next.profile={...next.profile,automaticPlanning:f.has('automaticPlanning'),availability:readAvailability(f),goals:readGoals(f),events};try{validateData(next);if(save(next)){render();toast('Objetivo actualizado.');const proposal=reviewRemainingWeek(data,today);if(Object.keys(proposal.changes).length)openWeekReview(proposal);}}catch(e){toast(e.message);}};
+}
+function competitionDateLabel(event){
+ const options={day:'numeric',month:'long',year:'numeric'};
+ if(event.competitionDay||!event.endDate)return fmt(event.competitionDay||event.date,options);
+ return fmt(event.date,{day:'numeric',month:'long'})+' – '+fmt(event.endDate,options);
 }
 function selectField(name,label,options,selected){
  return `<label>${label}<select name="${name}">${Object.entries(options).map(([v,text])=>`<option value="${esc(v)}" ${selected===v?'selected':''}>${esc(text)}</option>`).join('')}</select></label>`;
 }
 function eventFields(e,i){
- return `<fieldset class="exercise"><legend>${esc(e.name||'Nueva competición')}</legend><div class="form-grid">
+ return `<fieldset class="exercise${e.priority==='A'?' priority-event':''}"><legend>${esc(e.name||'Nueva competición')}</legend><div class="form-grid">
  ${input('event-date-'+i,'Fecha',e.date,'type="date" required')}
  ${input('event-name-'+i,'Nombre',e.name,'required')}
  ${input('event-distance-'+i,'Distancia conocida (km)',e.distanceKm,'type="number" min="0" step="any"')}

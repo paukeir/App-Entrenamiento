@@ -12,6 +12,11 @@ try {
  const events=page.locator('#profile-events');
  await events.waitFor();
  assert.match(await events.innerText(),/Media Maratón de Nantes/);
+ assert.deepEqual(await page.locator('.primary-goal h2').allTextContents(),['Media Maratón de Nantes','Mediterránea Triatlón Valencia']);
+ const dates=await events.locator('input[type=date][name^="event-date-"]').evaluateAll(fields=>fields.map(field=>field.value));
+ assert.deepEqual(dates,[...dates].sort());
+ assert.equal(await page.locator('textarea[name=objective],textarea[name=context]').count(),0);
+ assert.equal(await page.getByRole('button',{name:'Añadir competición'}).count(),1);
  assert.doesNotMatch(await events.innerText(),/HYATLON/);
  await page.getByText('Competiciones pasadas y canceladas',{exact:true}).click();
  assert.match(await page.locator('#profile-form details[open]').innerText(),/HYATLON/);

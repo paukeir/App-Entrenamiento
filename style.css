@@ -83,3 +83,10 @@
 .split-photos { display: grid; grid-template-columns: repeat(auto-fit,minmax(7rem,1fr)); gap: .75rem; }
 .split-photos figure { margin: 0; min-width: 0; }
 .split-photos img { display: block; width: 100%; max-height: 15rem; object-fit: contain; }
+
+.primary-goals { display: grid; gap: .75rem; margin-block: 1.5rem; max-width: 750px; }
+.primary-goal { padding: 1rem 1.15rem; border: 1px solid var(--line); border-inline-start: .25rem solid #769652; border-radius: .65rem; }
+.primary-goal h2 { font-size: 1.25rem; }
+.primary-goal p { margin: .4rem 0 0; line-height: 1.5; }
+#profile-events .priority-event { border-inline-start: .25rem solid #769652; }
+#profile-form > h2:first-child { margin-top: 0; }
