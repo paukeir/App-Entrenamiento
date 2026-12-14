@@ -12,11 +12,15 @@ try {
  const events=page.locator('#profile-events');
  await events.waitFor();
  assert.match(await events.innerText(),/Media Maratón de Nantes/);
+ assert.doesNotMatch(await events.innerText(),/HYATLON/);
+ await page.getByText('Competiciones pasadas y canceladas',{exact:true}).click();
+ assert.match(await page.locator('#profile-form details[open]').innerText(),/HYATLON/);
  const tri=events.locator('fieldset').filter({hasText:'Mediterránea Triatlón Valencia'});
  await tri.getByLabel('Modalidad de triatlón').selectOption('sprint');
  await page.getByRole('button',{name:'Guardar objetivo y preferencias'}).click();
  await page.waitForFunction(()=>JSON.parse(localStorage.getItem('ritmo.v1'))?.profile.events.find(e=>e.id==='mtri-valencia-2027')?.distanceKm===26.55);
  assert.equal(await tri.getByLabel('Estado').inputValue(),'provisional');
+ assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('ritmo.v1')).profile.events.some(e=>e.name==='HYATLON')),true);
  await page.locator('[data-view=hoy]').click();
  await page.getByRole('button',{name:'Añadir reporte'}).click();
  await page.locator('#report-type').selectOption('swim');

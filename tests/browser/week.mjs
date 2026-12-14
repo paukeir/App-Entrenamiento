@@ -11,6 +11,11 @@ try {
  await page.getByRole('heading',{name:'Mi semana'}).waitFor();
  assert.equal(await page.locator('.day-card').count(),6);
  assert.equal(await page.locator('.day-card[aria-current="date"] strong').first().textContent(),'3');
+ assert.equal(await page.locator('.day-card[aria-current="date"]').evaluate(row=>{
+  const heading=row.querySelector('.day-heading');
+  const body=row.querySelector('.day-body').getBoundingClientRect();
+  return [...heading.children].every(child=>child.getBoundingClientRect().right<body.left);
+ }),true);
  const current=page.locator('.day-card[aria-current="date"]');
  assert.equal(await current.locator('[data-action=plan]').count(),0);
  assert.equal(await current.getByRole('button',{name:'Registrar entrenamiento'}).count(),1);
