@@ -126,7 +126,7 @@ test('La recuperación del 14 al 20 se incorpora una vez y conserva sesiones reg
  const data=validateData(upgradeData(existing));
  const days=Array.from({length:7},(_,i)=>'2026-12-'+(14+i));
  assert.deepEqual(days.map(day=>data.plans[day]?.type),['rest','gym','rest','run',undefined,'rest','run']);
- assert.equal(data.reports.at(-1).title,'Piscina ya registrada');
+ assert.equal(data.reports.find(r=>r.date==='2026-12-18').title,'Piscina ya registrada');
  assert.equal(data.planArchive['week-2026-12-14-r1']['2026-12-17'].intensity,'series');
  assert.equal(data.plans['2026-12-17'].distanceKm,4);
  assert.equal(data.plans['2026-12-17'].maxDistanceKm,5);
@@ -135,4 +135,26 @@ test('La recuperación del 14 al 20 se incorpora una vez y conserva sesiones reg
  assert.match(upgradeData(initialData()).plans['2026-12-18'].title,/opcional/);
  data.plans['2026-12-17'].title='Ajuste posterior';
  assert.equal(upgradeData(data).plans['2026-12-17'].title,'Ajuste posterior');
+});
+
+test('Corrige únicamente el 15 de diciembre y conserva las ediciones posteriores',async()=>{
+ const {upgradeData,validateData}=await import('../model.js');
+ const original=initialData();
+ original.reports.push({id:'mio',date:'2026-12-15',type:'gym',title:'Registro anterior',status:'partial',notes:'Nota personal'});
+ original.planUpdates={'week-2026-12-14-r1':true};
+ original.plans['2026-12-16']={type:'rest',title:'Descanso editado',details:''};
+ const corrected=validateData(upgradeData(original));
+ const report=corrected.reports.find(r=>r.id==='mio');
+ assert.equal(report.status,'completed');
+ assert.equal(report.notes,'Nota personal');
+ assert.deepEqual(report.exercises.map(e=>[e.name,e.actualSets.length,e.weight,e.unit]),[
+  ['Jalón al pecho',3,45,'total'],['Press vertical convergente',3,40,'total'],['Remo en máquina',3,40,'total'],
+  ['Press de hombros en máquina',3,10,'por lado'],['Elevaciones laterales',2,5,'por lado'],['Tríceps en polea',2,25,'total'],
+  ['Bíceps en polea',2,30,'total'],['Plancha',3,null,'segundos'],
+ ]);
+ assert.deepEqual(report.exercises.at(-1).actualSets.map(set=>set.seconds),[45,45,45]);
+ assert.deepEqual(corrected.plans['2026-12-16'],original.plans['2026-12-16']);
+ report.exercises[0].actualSets[0].reps=11;
+ assert.equal(upgradeData(corrected).reports.find(r=>r.id==='mio').exercises[0].actualSets[0].reps,11);
+ assert.equal(upgradeData(initialData()).reports.filter(r=>r.date==='2026-12-15').length,1);
 });

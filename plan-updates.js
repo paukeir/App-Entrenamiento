@@ -33,6 +33,45 @@ const recoveryWeek={
  '2026-12-20':{type:'run',title:'Running suave · 6–8 km',distanceKm:6,maxDistanceKm:8,intensity:'suave',details:'Ritmo conversacional. Ajusta la distancia a tu recuperación. No compenses sesiones perdidas.'},
 };
 
+const upperBodyDate='2026-12-15';
+const upperBodyRevision='upper-body-2026-12-15-r1';
+const upperBodyPlan={
+ type:'gym',sport:'strength',title:'Fuerza de tren superior',
+ details:'Sesión realizada el martes 15 de diciembre.',
+ exercises:[
+  e('Jalón al pecho',3,12,'',{weight:45}),
+  e('Press vertical convergente',3,12,'',{weight:40}),
+  e('Remo en máquina',3,12,'',{weight:40}),
+  e('Press de hombros en máquina',3,10,'',{weight:10,unit:'por lado'}),
+  e('Elevaciones laterales',2,12,'',{weight:5,unit:'por lado'}),
+  e('Tríceps en polea',2,12,'',{weight:25}),
+  e('Bíceps en polea',2,10,'',{weight:30}),
+  e('Plancha',3,null,'',{unit:'segundos',durationSeconds:45}),
+ ],
+};
+
+function applyUpperBodyCorrection(data){
+ if(data.planUpdates[upperBodyRevision])return;
+ const previous=data.plans[upperBodyDate];
+ if(previous){
+  data.planArchive??={};
+  data.planArchive[upperBodyRevision]={[upperBodyDate]:structuredClone(previous)};
+ }
+ const plan={...structuredClone(upperBodyPlan),source:'agreed',revision:upperBodyRevision};
+ data.plans[upperBodyDate]=plan;
+ const existing=data.reports.find(report=>report.date===upperBodyDate);
+ const exercises=plan.exercises.map(exercise=>({
+  ...exercise,actualWarmup:existing?.exercises?.find(item=>item.name===exercise.name)?.actualWarmup??'',
+  actualSets:Array.from({length:exercise.sets},()=>({
+   weight:exercise.weight,reps:exercise.reps,seconds:exercise.durationSeconds??null,
+  })),
+ }));
+ const performed={date:upperBodyDate,type:'gym',sport:'strength',title:plan.title,status:'completed',exercises};
+ if(existing)Object.assign(existing,performed);
+ else data.reports.push({id:'gym-2026-12-15',origin:'manual',planned:structuredClone(previous||plan),...performed});
+ data.planUpdates[upperBodyRevision]=true;
+}
+
 function reviseWeek(next,revision,week){
  if(next.planUpdates[revision])return false;
  next.planArchive??={};
@@ -63,6 +102,7 @@ export function applyPlanUpdates(data){
   if(!events.some(e=>e.date==='2026-11-14'))events.push({date:'2026-11-14',name:'HYATLON',sport:'hybrid',distanceKm:6,confirmed:true});
  }
  reviseWeek(next,recoveryRevision,recoveryWeek);
+ applyUpperBodyCorrection(next);
  applySeason(next);
  return next;
 }

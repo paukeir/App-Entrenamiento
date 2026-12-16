@@ -8,7 +8,7 @@ import {progressExercise} from '../progression.js';
 test('La migración del calendario conserva los registros y no vuelve a confirmar objetivos editados',()=>{
  const original=initialData();
  const migrated=validateData(upgradeData(original));
- assert.deepEqual(migrated.reports,original.reports);
+ assert.deepEqual(migrated.reports.filter(r=>r.date!=='2026-12-15'),original.reports);
  const nantes=migrated.profile.events.find(e=>e.id==='nantes-2027');
  const tri=migrated.profile.events.find(e=>e.id==='mtri-valencia-2027');
  assert.equal(nantes.confirmed,true);

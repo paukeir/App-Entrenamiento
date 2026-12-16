@@ -27,10 +27,10 @@ test('Los conflictos no sobrescriben sin elección y no borran cambios independi
 test('Una eliminación no se resucita; editar y eliminar la misma sesión requiere elección', () => {
   const base = seed(), local = structuredClone(base), remote = structuredClone(base);
   local.reports.shift();
-  assert.equal(mergeTraining(base, local, remote).reports.length, 1);
+  assert.equal(mergeTraining(base, local, remote).reports.length, base.reports.length - 1);
   remote.reports[0].notes = 'Cambio concurrente';
   assert.throws(() => mergeTraining(base, local, remote), SyncConflict);
-  assert.equal(mergeTraining(base, local, remote, 'local').reports.length, 1);
+  assert.equal(mergeTraining(base, local, remote, 'local').reports.length, base.reports.length - 1);
 });
 test('Dos reportes con ids distintos el mismo día se pueden resolver explícitamente', () => {
   const base = seed(), local = structuredClone(base), remote = structuredClone(base);
