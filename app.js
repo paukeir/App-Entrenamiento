@@ -146,9 +146,20 @@ if(r.type==='brick'){
  r.fuel=f.get('fuel')||'';
 }}return r;}
 $('#session-form').addEventListener('submit',e=>{e.preventDefault();const next=structuredClone(data);if(editing.mode==='check-in'){saveCheckIn(e);return;}if(editing.mode==='adaptive'||editing.mode==='week-review'){adjustmentSubmit(e);return;}if(editing.mode==='training-import'){applyTrainingImport();return;}if(editing.photoBusy)return;if(editing.mode==='plan'){const f=new FormData(e.target);const p={...editing.plan,type:f.get('type'),title:f.get('title').trim(),details:f.get('details').trim(),source:'manual'};const n=key=>f.get(key)==null||f.get(key)===''?null:Number(f.get(key));if(!p.title)return;p.durationMinutes=n('durationMinutes');p.priority=n('priority');if(p.type==='run'){p.distanceKm=n('distanceKm');p.maxDistanceKm=n('maxDistanceKm');p.intensity=f.get('intensity');}if(p.type==='plyo')p.exercises=editing.plan.exercises;
- if(p.type==='gym')p.exercises=editing.plan.exercises.map((e,i)=>({...e,sets:n('plan-sets-'+i),reps:n('plan-reps-'+i),maxReps:n('plan-maxreps-'+i),weight:n('plan-weight-'+i),maxWeight:n('plan-maxweight-'+i),durationSeconds:n('plan-seconds-'+i),maxDurationSeconds:n('plan-maxseconds-'+i),incrementKg:n('plan-increment-'+i),warmup:f.get('plan-warmup-'+i),note:f.get('plan-note-'+i)}));next.plans[editing.date]=p;}else{const r=readReport();if(!r.title.trim()){toast('Escribe un nombre para la sesión.');return;}const conflict=next.reports.find(x=>x.date===r.date&&x.id!==r.id);if(conflict){toast('Ya hay un reporte para ese día. Edítalo o elige otra fecha.');return;}next.reports=next.reports.filter(x=>x.id!==r.id);next.reports.push(r);}try{validateData(next);}catch(err){toast(err.message);return;}if(save(next)){
+ if(p.type==='gym')p.exercises=editing.plan.exercises.map((e,i)=>({...e,sets:n('plan-sets-'+i),reps:n('plan-reps-'+i),maxReps:n('plan-maxreps-'+i),weight:n('plan-weight-'+i),maxWeight:n('plan-maxweight-'+i),durationSeconds:n('plan-seconds-'+i),maxDurationSeconds:n('plan-maxseconds-'+i),incrementKg:n('plan-increment-'+i),warmup:f.get('plan-warmup-'+i),note:f.get('plan-note-'+i)}));next.plans[editing.date]=p;}else{const r=readReport();if(!r.title.trim()){toast('Escribe un nombre para la sesión.');return;}const conflict=next.reports.find(x=>x.date===r.date&&x.id!==r.id);if(conflict){toast('Ya hay un reporte para ese día. Edítalo o elige otra fecha.');return;}next.reports=next.reports.filter(x=>x.id!==r.id);next.reports.push(r);}
+ let automaticChanges=0;
+ try{
+  validateData(next);
+  if(editing.mode==='report'&&next.profile?.automaticPlanning&&weekDates(today).includes(editing.report.date)&&editing.report.date<=today){
+   const proposal=reviewRemainingWeek(next,today,today,{includeNext:true});
+   const changes=Object.fromEntries(Object.entries(proposal.changes).filter(([date,plan])=>
+    plan.adaptiveSchedule&&(!next.plans[date]||next.plans[date].source==='rules'||next.plans[date].source==='adaptive'&&next.plans[date].adaptiveSchedule)));
+   automaticChanges=Object.keys(changes).length;
+   if(automaticChanges)Object.assign(next,acceptAdjustment(next,{...proposal,changes},'Registro · '+crypto.randomUUID()));
+  }
+ }catch(err){toast(err.message);return;}if(save(next)){
  const changed=editing.mode==='plan'?editing.date:editing.report.date;
- $('#editor').close();render();toast('Guardado en este navegador.');
+ $('#editor').close();render();toast(automaticChanges?'Registro guardado. Plan actualizado en '+automaticChanges+' días.':'Guardado en este navegador.');
  const proposal=reviewRemainingWeek(data,today,changed);
  if(Object.keys(proposal.changes).length)openWeekReview(proposal);
 }});
@@ -161,7 +172,8 @@ data=continuePlanning(data,today).data;window.addEventListener('hashchange',()=>
 account=setupAccount({
  getData:()=>data,
  applyData:next=>{next=continuePlanning(upgradeData(validateData(next)),today).data;localStorage.setItem(KEY,JSON.stringify(next));data=next;render();account?.changed();},
- canApply:()=>!$('#editor').open&&!loadError,
+ canApply:()=>!$('#editor').open&&!$('#account-dialog').open&&!loadError,
+ refreshPlan:()=>openWeekReview(reviewRemainingWeek(data,today,today,{includeNext:true})),
  notify:toast,
 });
 
@@ -521,7 +533,7 @@ function openWeekReview(proposal){
  editing={mode:'week-review',proposal};
  const changes=Object.entries(proposal.changes);
  $('#form-content').innerHTML=`<div class="modal-head"><h2>Revisión de la carga semanal</h2><button type="button" data-action="close" aria-label="Cerrar">×</button></div>
- <p>${changes.length?esc(proposal.reason):'La revisión no propone cambios para las sesiones pendientes.'}</p>
+ <p>${changes.length?esc(proposal.reason):'La revisión no propone cambios. Guarda tus entrenamientos y sensaciones para que RITMO pueda ajustar el plan.'}</p>
  ${proposal.evidence.length?`<p>Sesiones consideradas · ${esc(proposal.evidence.join(' · '))}</p>`:''}
  ${changes.map(([date,plan])=>`<label class="check-label"><input type="checkbox" name="change-${date}" checked>
  <span><strong>${esc(fmt(date))} · ${esc(plan.title)}</strong><br>Previsto · ${esc(planFor(data,date).title)}<br>${esc(plan.details)}</span></label>`).join('')}

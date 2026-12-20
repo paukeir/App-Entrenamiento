@@ -1,3 +1,4 @@
+import {progressExercise} from './progression.js';
 import {competitionPlan} from './season.js';
 import { fitsAvailability, addDays, planFor, reportFor, validateData, weekDates } from './model.js';
 
@@ -141,14 +142,83 @@ function demandingLegs(session){
  return ['bike','hike','other','brick'].includes(session.type)&&(session.rpe>=7||['series','tempo','umbral','tirada larga','intenso','carrera'].includes(session.intensity));
 }
 
-export function reviewRemainingWeek(data,today,changedDate=today){
+const gymBlocks={
+ upper:[
+  ['Jalón al pecho','total',10,12],
+  ['Press vertical convergente','total',10,12],
+  ['Remo en máquina','total',10,12],
+  ['Press de hombros en máquina','por lado',10,12],
+ ],
+ lower:[
+  ['Press de piernas','total',10,12],
+  ['Peso muerto rumano','por lado',10,12],
+  ['Elevaciones de pelvis','peso corporal',12,15],
+  ['Elevaciones de sóleo sentado','total',12,15],
+ ],
+};
+
+function adaptiveSession(data,date,recent,recoveryNeeded,previous,preferredType){
+ const day=new Date(date+'T12:00Z').getUTCDay();
+ const slot=data.profile?.availability?.[day];
+ const defaults={0:'run',1:'rest',2:'gym',3:'rest',4:'run',5:'swim',6:'gym'};
+ const type=preferredType||(day===5&&slot?.pool===false?'bike':defaults[day]);
+ if(type==='rest'||slot?.minutes===0)return recovery;
+ if(type==='gym'){
+  const lastGym=recent.find(report=>report.type==='gym'&&report.status==='completed');
+  const lastLower=lastGym?.exercises?.some(item=>item.lowerBody||gymBlocks.lower.some(([name])=>name===item.name));
+  const recentLower=recent.some(report=>report.type==='gym'&&report.date>=addDays(date,-3)&&report.exercises?.some(item=>item.lowerBody||gymBlocks.lower.some(([name])=>name===item.name)));
+  const alternative=day===6||!lastLower;
+  const nextDay=planFor(data,addDays(date,1));
+  const lower=alternative&&day!==6&&!recentLower&&!recoveryNeeded&&!demandingLegs(previous)&&nextDay.type!=='run';
+
+  const exercises=gymBlocks[lower?'lower':'upper'].map(([name,unit,reps,maxReps])=>progressExercise({
+   name,unit,reps,maxReps,sets:2,weight:null,warmup:'',note:'Mantén al menos tres repeticiones en reserva.',lowerBody:lower,
+  },data.reports,date,{deload:recoveryNeeded,references:data.profile?.references2027?.strength}));
+  return {type:'gym',sport:'strength',title:lower?'Fuerza · tren inferior':'Fuerza · tren superior',durationMinutes:Math.min(slot?.minutes??35,35),details:'Trabajo moderado. Usa las últimas cargas registradas y conserva margen.',exercises};
+ }
+ if(type==='swim')return {type:'swim',title:'Natación suave · técnica',intensity:'suave',durationMinutes:Math.min(slot?.minutes??25,25),details:'Crol cómodo, con pausas según respiración y técnica.'};
+ if(type==='bike')return {type:'bike',title:'Bicicleta suave',intensity:'suave',durationMinutes:Math.min(slot?.minutes??30,30),details:'Pedaleo cómodo con el material disponible.'};
+ const easyRuns=recent.filter(r=>r.type==='run'&&r.status==='completed'&&!r.isRace&&(r.rpe==null||r.rpe<7)&&r.distance>0);
+ const lastDistance=day===0?Math.max(0,...easyRuns.map(r=>r.distance)):easyRuns[0]?.distance;
+ const durationMinutes=Math.min(slot?.minutes??(day===0?40:30),day===0?40:30);
+ const distanceKm=lastDistance>0&&slot?.minutes==null?Math.max(.5,Math.round(lastDistance*(recoveryNeeded ? 0.65 : day===0 ? 1 : 0.8)*10)/10):null;
+ return {type:'run',title:recoveryNeeded?'Rodaje suave · recuperación':day===0?'Rodaje de resistencia suave':'Rodaje suave',intensity:'suave',durationMinutes,distanceKm,details:'Ritmo conversacional. Acorta la sesión si aparecen molestias o no has recuperado.'};
+}
+
+function sameSession(current,candidate){
+ if(!current)return false;
+ const relevant=plan=>[plan.type,plan.title,plan.details,plan.intensity,plan.distanceKm??null,plan.durationMinutes??null,
+  plan.exercises?.map(e=>[e.name,e.weight,e.unit,e.sets,e.reps,e.maxReps])??null];
+ return JSON.stringify(relevant(current))===JSON.stringify(relevant(candidate));
+}
+
+export function reviewRemainingWeek(data,today,changedDate=today,{includeNext=false}={}){
  const changes={};
  const weekStart=weekDates(changedDate>today?changedDate:today)[0];
  const start=weekStart>today?weekStart:today;
  const evidence=[];
- for(const date of weekDates(start)){
+ const recent=data.reports.filter(r=>r.date<=today&&r.date>=addDays(today,-21)&&r.status!=='skipped').sort((a,b)=>b.date.localeCompare(a.date));
+ const strenuous=recent.some(r=>r.date>=addDays(today,-2)&&(r.rpe>=8||r.feeling==='Cansado'||r.feeling==='Molestias'||r.isRace));
+ const days=weekDates(start);
+ const nextStart=addDays(days[0],7);
+ if(includeNext)days.push(...weekDates(nextStart));
+ for(const date of days){
   if(date<start||reportFor(data,date))continue;
-  const plan=data.plans[date];
+  const current=data.plans[date];
+  let plan=current;
+  const prior=addDays(date,-1);
+  const previous=reportFor(data,prior)||changes[prior]||data.plans[prior];
+  const check=data.checkIns?.[date]||data.checkIns?.[prior]||((date<=addDays(today,2))?data.checkIns?.[today]:null);
+  const recoveryNeeded=Boolean(strenuous||check?.pain||check?.fatigue>=4||check?.muscleFatigue>=4);
+  const undefinedPlan=!current||/por definir|pendiente de plan/i.test(current.title);
+  const generated=current?.source!=='manual'&&(current?.adaptiveSchedule||date>=nextStart&&current?.source==='rules');
+  const raceDay=current?.intensity==='carrera'||current?.eventId||data.profile?.events.some(e=>e.confirmed&&(e.competitionDay||e.date)===date);
+  const supported=['run','swim','bike','gym'].includes(current?.type);
+  if(includeNext&&recent.length&&!raceDay&&(undefinedPlan||generated&&(supported||current.type==='rest'))){
+   const candidate={...adaptiveSession(data,date,recent,recoveryNeeded,previous,supported&&generated?current.type:undefined),adaptiveSchedule:true};
+   plan=candidate;
+   if(!sameSession(current,candidate))changes[date]=candidate;
+  }
   const competition=competitionPlan(date,plan,data.profile?.events||[]);
   if(competition&&(!competition.eventId||plan?.eventId!==competition.eventId||plan.distanceKm!==competition.distanceKm||plan.title!==competition.title)){
    changes[date]=competition;
@@ -156,13 +226,13 @@ export function reviewRemainingWeek(data,today,changedDate=today){
    continue;
   }
   if(!plan||plan.type==='rest'||plan.intensity==='carrera'||data.profile?.events.some(e=>e.confirmed&&e.date===date))continue;
-  const prior=addDays(date,-1);
-  const previous=reportFor(data,prior)||changes[prior]||data.plans[prior];
-  const check=data.checkIns?.[date]||data.checkIns?.[prior];
   const legFatigue=Boolean(check?.pain||check?.muscleFatigue>=4);
   const plyoUnready=plan.type==='plyo'&&(!check||check.muscleFatigue==null||check.energy==null||check.energy<3||check.pain);
-  if(!fitsAvailability(data,date,plan)){
-   changes[date]={...recovery,details:'La sesión prevista supera la disponibilidad o requiere un recurso al que no tienes acceso.'};
+  if(includeNext&&plan.type==='run'&&recoveryNeeded&&date<=addDays(today,2)&&!changes[date]&&(plan.distanceKm>4||plan.intensity!=='suave')){
+   changes[date]={...easy,details:'Se reduce el rodaje tras el esfuerzo o la fatiga reciente. Mantén un ritmo conversacional.'};
+   evidence.push(...recent.slice(0,2).map(r=>r.title));
+  }else if(!fitsAvailability(data,date,plan)){
+   changes[date]={...recovery,adaptiveSchedule:plan.adaptiveSchedule,details:'La sesión prevista supera la disponibilidad o requiere un recurso al que no tienes acceso.'};
   }else if(demandingLegs(plan)&&(demandingLegs(previous)||legFatigue||plyoUnready)){
    if(previous?.title)evidence.push(previous.title);
    changes[date]=plan.type==='run'&&!legFatigue?{...easy,details:'Hasta 20 minutos suaves si te recuperas bien. Se retira el trabajo intenso.'}:
@@ -171,7 +241,7 @@ export function reviewRemainingWeek(data,today,changedDate=today){
  }
  return {
   date:start,issue:'weekReview',today,changes,skip:null,confidence:evidence.length?'Media':'Baja',
-  reason:'Prioridad de la semana: recuperar entre cargas de piernas y respetar la disponibilidad y el calendario de competiciones. Revisa las reducciones propuestas antes de aplicarlas.',
+  reason:includeNext?'Propuesta para los días pendientes y la semana siguiente según tus sesiones, recuperación y disponibilidad. Selecciona los cambios que quieras aplicar.':'Prioridad de la semana: recuperar entre cargas de piernas y respetar la disponibilidad y el calendario de competiciones. Revisa las reducciones propuestas antes de aplicarlas.',
   evidence:[...new Set(evidence)],
  };
 }

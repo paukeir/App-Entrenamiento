@@ -1,3 +1,4 @@
+import {reviewRemainingWeek as reviewRemainingWeekForTest} from '../adaptive.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {initialData} from '../model.js';
@@ -157,4 +158,19 @@ test('Corrige únicamente el 15 de diciembre y conserva las ediciones posteriore
  report.exercises[0].actualSets[0].reps=11;
  assert.equal(upgradeData(corrected).reports.find(r=>r.id==='mio').exercises[0].actualSets[0].reps,11);
  assert.equal(upgradeData(initialData()).reports.filter(r=>r.date==='2026-12-15').length,1);
+});
+
+test('Una semana parcial genera sesiones concretas y separa tren superior e inferior',()=>{
+ const data=initialData();
+ data.reports.push(complete('2026-12-16',{type:'run',distance:6,rpe:4}));
+ data.plans['2026-12-17']={type:'run',title:'Running · por definir',details:''};
+ data.plans['2026-12-18']={type:'swim',title:'Natación acordada',details:'',source:'agreed'};
+ const result=reviewRemainingWeekForTest(data,'2026-12-16','2026-12-16',{includeNext:true});
+ assert.equal(result.changes['2026-12-17'].distanceKm,4.8);
+ assert.equal(result.changes['2026-12-18'],undefined);
+ assert.equal(result.changes['2026-12-22'].title,'Fuerza · tren inferior');
+ assert.equal(result.changes['2026-12-26'].title,'Fuerza · tren superior');
+ assert.equal(result.changes['2026-12-16'],undefined);
+ const accepted=acceptAdjustment(data,result,'test');
+ assert.equal(Object.keys(reviewRemainingWeekForTest(accepted,'2026-12-16','2026-12-16',{includeNext:true}).changes).length,0);
 });

@@ -4,7 +4,7 @@ import { initialData, validateData, upgradeData } from './model.js';
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-export function setupAccount({ getData, applyData, canApply, notify, storage = localStorage }) {
+export function setupAccount({ getData, applyData, canApply, notify, refreshPlan, storage = localStorage }) {
   const container = document.querySelector('#account-status');
   const dialog = document.querySelector('#account-dialog');
   let state = 'local', message = 'Solo en este dispositivo', client, sync;
@@ -12,8 +12,13 @@ export function setupAccount({ getData, applyData, canApply, notify, storage = l
   const accountKey = uid => 'ritmo.account-data.' + uid;
   function showStatus(next = state, text = message) {
     state = next; message = text;
-    container.innerHTML = `<strong>${client?.session ? 'Tu cuenta de Ritmo' : 'Entre tus dispositivos'}</strong><p role="status">${escape(message)}</p><button type="button" class="text-btn" id="account-open">${client?.session ? 'Gestionar cuenta ↗' : 'Conectar iPhone y Mac ↗'}</button>`;
-    container.querySelector('button').onclick = open;
+    container.innerHTML = `<strong>${client?.session ? 'Tu cuenta de Ritmo' : 'Entre tus dispositivos'}</strong><p role="status">${escape(message)}</p><button type="button" class="text-btn" id="account-open">${client?.session ? 'Gestionar cuenta ↗' : 'Conectar iPhone y Mac ↗'}</button><button type="button" class="text-btn" id="refresh-training">Actualizar</button>`;
+    container.querySelector('#account-open').onclick = open;
+    container.querySelector('#refresh-training').onclick = async () => {
+      if(!canApply())return;
+      if(client?.session)await sync.tick();
+      if(canApply())refreshPlan();
+    };
   }
   function activate() {
     if (!client?.session) return;

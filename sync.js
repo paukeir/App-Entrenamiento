@@ -157,8 +157,13 @@ export class TrainingSync {
     this.busy = false;
   }
   cacheKey() { return 'ritmo.sync.' + this.client.url + '.' + this.client.session.user.id; }
-  async tick(preference) {
-    if (this.busy || !this.client.session || !this.canApply()) return;
+  tick(preference) {
+    if(this.inFlight)return this.inFlight;
+    if(!this.client.session||!this.canApply())return Promise.resolve();
+    this.inFlight=this.runTick(preference).finally(()=>{this.inFlight=null;});
+    return this.inFlight;
+  }
+  async runTick(preference) {
     this.busy = true;
     this.onStatus('saving', 'Sincronizando…');
     try {
