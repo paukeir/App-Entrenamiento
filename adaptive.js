@@ -197,6 +197,8 @@ export function reviewRemainingWeek(data,today,changedDate=today,{includeNext=fa
  const weekStart=weekDates(changedDate>today?changedDate:today)[0];
  const start=weekStart>today?weekStart:today;
  const evidence=[];
+ let pendingDays=0;
+ let undefinedDays=0;
  const recent=data.reports.filter(r=>r.date<=today&&r.date>=addDays(today,-21)&&r.status!=='skipped').sort((a,b)=>b.date.localeCompare(a.date));
  const strenuous=recent.some(r=>r.date>=addDays(today,-2)&&(r.rpe>=8||r.feeling==='Cansado'||r.feeling==='Molestias'||r.isRace));
  const days=weekDates(start);
@@ -204,6 +206,7 @@ export function reviewRemainingWeek(data,today,changedDate=today,{includeNext=fa
  if(includeNext)days.push(...weekDates(nextStart));
  for(const date of days){
   if(date<start||reportFor(data,date))continue;
+  pendingDays++;
   const current=data.plans[date];
   let plan=current;
   const prior=addDays(date,-1);
@@ -213,6 +216,7 @@ export function reviewRemainingWeek(data,today,changedDate=today,{includeNext=fa
   const undefinedPlan=!current||/por definir|pendiente de plan/i.test(current.title);
   const generated=current?.source!=='manual'&&(current?.adaptiveSchedule||date>=nextStart&&current?.source==='rules');
   const raceDay=current?.intensity==='carrera'||current?.eventId||data.profile?.events.some(e=>e.confirmed&&(e.competitionDay||e.date)===date);
+  if(undefinedPlan&&!raceDay)undefinedDays++;
   const supported=['run','swim','bike','gym'].includes(current?.type);
   if(includeNext&&recent.length&&!raceDay&&(undefinedPlan||generated&&(supported||current.type==='rest'))){
    const candidate={...adaptiveSession(data,date,recent,recoveryNeeded,previous,supported&&generated?current.type:undefined),adaptiveSchedule:true};
@@ -240,7 +244,7 @@ export function reviewRemainingWeek(data,today,changedDate=today,{includeNext=fa
   }
  }
  return {
-  date:start,issue:'weekReview',today,changes,skip:null,confidence:evidence.length?'Media':'Baja',
+  date:start,through:days.at(-1),recentCount:recent.length,pendingDays,undefinedDays,includeNext,issue:'weekReview',today,changes,skip:null,confidence:evidence.length?'Media':'Baja',
   reason:includeNext?'Propuesta para los días pendientes y la semana siguiente según tus sesiones, recuperación y disponibilidad. Selecciona los cambios que quieras aplicar.':'Prioridad de la semana: recuperar entre cargas de piernas y respetar la disponibilidad y el calendario de competiciones. Revisa las reducciones propuestas antes de aplicarlas.',
   evidence:[...new Set(evidence)],
  };

@@ -17,7 +17,7 @@ export function setupAccount({ getData, applyData, canApply, notify, refreshPlan
     container.querySelector('#refresh-training').onclick = async () => {
       if(!canApply())return;
       if(client?.session)await sync.tick();
-      if(canApply())refreshPlan();
+      if(canApply())refreshPlan({syncMessage:['offline','conflict','pending'].includes(state)?message:''});
     };
   }
   function activate() {

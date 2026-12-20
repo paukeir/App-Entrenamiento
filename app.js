@@ -173,7 +173,10 @@ account=setupAccount({
  getData:()=>data,
  applyData:next=>{next=continuePlanning(upgradeData(validateData(next)),today).data;localStorage.setItem(KEY,JSON.stringify(next));data=next;render();account?.changed();},
  canApply:()=>!$('#editor').open&&!$('#account-dialog').open&&!loadError,
- refreshPlan:()=>openWeekReview(reviewRemainingWeek(data,today,today,{includeNext:true})),
+ refreshPlan:({syncMessage})=>{
+  const selectedWeek=location.hash==='#semana'&&calendarMode==='week'?week:today;
+  openWeekReview(reviewRemainingWeek(data,today,selectedWeek,{includeNext:true}),syncMessage);
+ },
  notify:toast,
 });
 
@@ -529,11 +532,22 @@ $('#session-form').addEventListener('change',async event=>{
  }finally{editor.photoBusy=false;}
 });
 
-function openWeekReview(proposal){
+function reviewResultMessage(proposal){
+ if(!proposal.pendingDays)return 'Todas las fechas revisadas tienen un entrenamiento registrado.';
+ if(proposal.includeNext&&!proposal.recentCount&&proposal.undefinedDays){
+  return 'Hay días pendientes de plan. Para proponer nuevas sesiones, RITMO necesita al menos un entrenamiento realizado en los últimos 21 días.';
+ }
+ if(!proposal.includeNext&&proposal.undefinedDays)return 'La revisión de carga no propone ajustes. Pulsa Actualizar para revisar también los días pendientes de plan.';
+ return 'La revisión conserva las sesiones previstas según los registros, la disponibilidad y el calendario que tiene disponibles.';
+}
+
+function openWeekReview(proposal,syncMessage=''){
  editing={mode:'week-review',proposal};
  const changes=Object.entries(proposal.changes);
  $('#form-content').innerHTML=`<div class="modal-head"><h2>Revisión de la carga semanal</h2><button type="button" data-action="close" aria-label="Cerrar">×</button></div>
- <p>${changes.length?esc(proposal.reason):'La revisión no propone cambios. Guarda tus entrenamientos y sensaciones para que RITMO pueda ajustar el plan.'}</p>
+ <p class="muted">${esc(fmt(proposal.date))} – ${esc(fmt(proposal.through))} · ${proposal.recentCount} ${proposal.recentCount===1?'entrenamiento reciente':'entrenamientos recientes'}</p>
+ ${syncMessage?`<p class="notice">${esc(syncMessage)} La revisión usa los registros disponibles en este dispositivo.</p>`:''}
+ <p>${esc(changes.length?proposal.reason:reviewResultMessage(proposal))}</p>
  ${proposal.evidence.length?`<p>Sesiones consideradas · ${esc(proposal.evidence.join(' · '))}</p>`:''}
  ${changes.map(([date,plan])=>`<label class="check-label"><input type="checkbox" name="change-${date}" checked>
  <span><strong>${esc(fmt(date))} · ${esc(plan.title)}</strong><br>Previsto · ${esc(planFor(data,date).title)}<br>${esc(plan.details)}</span></label>`).join('')}
