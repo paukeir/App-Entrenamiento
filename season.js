@@ -60,11 +60,13 @@ export function phaseFor(date){
  if(date<'2026-12-14'||date>'2027-06-13')return null;
  const phases=[
   ['2026-12-20','Recuperación tras Sevilla'],
-  ['2027-01-13','Adaptación y evaluación del triatlón'],
-  ['2027-02-28','Base aeróbica multidisciplinar'],
-  ['2027-04-25','Preparación de Nantes · mantener natación y bicicleta'],
+  ['2027-01-31','Continuidad y base aeróbica'],
+  ['2027-02-28','Base aeróbica e introducción del ciclismo si está disponible'],
+  ['2027-03-31','Resistencia, velocidad y umbral'],
+  ['2027-04-17','Preparación específica de Nantes'],
+  ['2027-04-25','Descarga y Media Maratón de Nantes'],
   ['2027-05-04','Recuperación tras Nantes'],
-  ['2027-06-05','Preparación específica de triatlón'],
+  ['2027-05-31','Triatlón específico y transiciones'],
   ['2027-06-11','Puesta a punto del triatlón'],
   ['2027-06-13','Mediterránea Triatlón Valencia'],
  ];
