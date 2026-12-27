@@ -1,5 +1,6 @@
 import {latestStrengthReferences} from './progression.js';
-import {triathlonDistances, estimateTriathlon, triathlonAssessment, phaseFor} from './season.js';
+import {triathlonDistances, estimateTriathlon, triathlonAssessment} from './season.js';
+import {phaseFor, hasConfirmedDate, reconcileCompetitionPlans} from './competition-calendar.js';
 import {plyometricExercises,plyometricProgression} from './plyometrics.js';
 import {previewTrainingImport} from './training-import.js';
 import {acceptAdjustment,constraints,interpretTrainingMessage,proposeAdjustment,reviewRemainingWeek} from './adaptive.js';
@@ -191,12 +192,12 @@ function renderProfile(){
  const p=data.profile;$('#today-label').textContent=fmt(today);
  const upcoming=[],past=[];
  for(const event of p.events){
-  const finished=(event.endDate||event.date)<today||['completed','cancelled'].includes(event.status);
+  const finished=(event.date&&(event.endDate||event.date)<today&&!['postponed','date_pending'].includes(event.status))||['completed','cancelled'].includes(event.status);
   (finished?past:upcoming).push(event);
  }
- const chronological=(a,b)=>(a.competitionDay||a.date).localeCompare(b.competitionDay||b.date);
+ const chronological=(a,b)=>(a.competitionDay||a.date||'9999-12-31').localeCompare(b.competitionDay||b.date||'9999-12-31');
  upcoming.sort(chronological);
- const primary=upcoming.filter(event=>event.priority==='A');
+ const primary=upcoming.filter(event=>event.priority==='A'&&hasConfirmedDate(event));
  $('#app').innerHTML=`<section class="primary-goals" aria-labelledby="primary-goals-title">
  <h1 id="primary-goals-title">${primary.length===1?'Objetivo principal':'Objetivos principales'}</h1>
  ${primary.length?primary.map(event=>`<article class="primary-goal">
@@ -212,9 +213,10 @@ function renderProfile(){
  ${profileDetails(p)}${goalsFields(p.goals)}${availabilityFields(p.availability)}</details>
  <div class="modal-footer"><button class="primary">Guardar objetivo y preferencias</button></div></form>`;
  $('#add-event').onclick=()=>{const i=$('#profile-events').children.length;$('#profile-events').insertAdjacentHTML('beforeend',eventFields({date:'',name:'',distanceKm:null,confirmed:false},i));};
- $('#profile-form').onsubmit=event=>{event.preventDefault();const f=new FormData(event.target),next=structuredClone(data);const events=[...past];for(let i=0;i<$('#profile-events').children.length;i++){if(f.has('remove-'+i))continue;events.push(readEvent(f,i,upcoming[i]));}next.profile={...next.profile,automaticPlanning:f.has('automaticPlanning'),availability:readAvailability(f),goals:readGoals(f),events};try{validateData(next);if(save(next)){render();toast('Objetivo actualizado.');const proposal=reviewRemainingWeek(data,today);if(Object.keys(proposal.changes).length)openWeekReview(proposal);}}catch(e){toast(e.message);}};
+ $('#profile-form').onsubmit=event=>{event.preventDefault();const f=new FormData(event.target),next=structuredClone(data);const events=[...past];for(let i=0;i<$('#profile-events').children.length;i++){if(f.has('remove-'+i))continue;events.push(readEvent(f,i,upcoming[i]));}next.profile={...next.profile,automaticPlanning:f.has('automaticPlanning'),availability:readAvailability(f),goals:readGoals(f),events};try{validateData(next);reconcileCompetitionPlans(next,p.events,today);validateData(next);if(save(next)){render();toast('Objetivo actualizado.');const proposal=reviewRemainingWeek(data,today);if(Object.keys(proposal.changes).length)openWeekReview(proposal);}}catch(e){toast(e.message);}};
 }
 function competitionDateLabel(event){
+ if(!event.date||['postponed','date_pending'].includes(event.status))return 'Pendiente de nueva fecha';
  const options={day:'numeric',month:'long',year:'numeric'};
  if(event.competitionDay||!event.endDate)return fmt(event.competitionDay||event.date,options);
  return fmt(event.date,{day:'numeric',month:'long'})+' – '+fmt(event.endDate,options);
@@ -223,13 +225,13 @@ function selectField(name,label,options,selected){
  return `<label>${label}<select name="${name}">${Object.entries(options).map(([v,text])=>`<option value="${esc(v)}" ${selected===v?'selected':''}>${esc(text)}</option>`).join('')}</select></label>`;
 }
 function eventFields(e,i){
- return `<fieldset class="exercise${e.priority==='A'?' priority-event':''}"><legend>${esc(e.name||'Nueva competición')}</legend><div class="form-grid">
- ${input('event-date-'+i,'Fecha',e.date,'type="date" required')}
+ return `<fieldset class="exercise${e.priority==='A'?' priority-event':''}"><legend>${esc(e.name||'Nueva competición')}</legend>${['postponed','date_pending'].includes(e.status)?'<p class="muted">Pendiente de nueva fecha</p>':''}<div class="form-grid">
+ ${input('event-date-'+i,'Fecha',e.date,'type="date"')}
  ${input('event-name-'+i,'Nombre',e.name,'required')}
  ${input('event-distance-'+i,'Distancia conocida (km)',e.distanceKm,'type="number" min="0" step="any"')}
  ${selectField('event-sport-'+i,'Disciplina',{run:'Running',hybrid:'Híbrida',triathlon:'Triatlón'},e.sport||'run')}
  ${selectField('event-priority-'+i,'Prioridad',{'':'Pendiente',A:'A · Principal',B:'B · Secundaria',C:'C · Entrenamiento'},e.priority||'')}
- ${selectField('event-status-'+i,'Estado',{provisional:'Provisional',confirmed:'Confirmado',completed:'Completado',cancelled:'Cancelado'},e.status||(e.confirmed?'confirmed':'provisional'))}
+ ${selectField('event-status-'+i,'Estado',{provisional:'Provisional',confirmed:'Confirmado',postponed:'Aplazado',date_pending:'Pendiente de fecha',completed:'Completado',cancelled:'Cancelado'},e.status||(e.confirmed?'confirmed':'provisional'))}
  ${selectField('event-modality-'+i,'Modalidad de triatlón',{'':'Sin indicar',supersprint:'Supersprint',sprint:'Sprint',olympic:'Olímpico'},e.modality||'')}
  ${input('event-target-'+i,'Objetivo de rendimiento',e.target,'maxlength="140"')}
  </div>
@@ -243,7 +245,8 @@ function readEvent(form,index,previous={}){
  const status=get('status'),sport=get('sport'),modality=sport==='triathlon'?get('modality'):'';
  const distances=triathlonDistances[modality];
  const distanceKm=distances?Math.round((distances.swim/1000+distances.bike+distances.run)*1000)/1000:(get('distance')===''?null:Number(get('distance')));
- return {...previous,date:get('date'),name:get('name').trim(),sport,modality,status,distanceKm,priority:get('priority'),target:get('target').trim(),confirmed:status==='confirmed',competitionDay:previous.endDate?get('day')||null:null};
+ const date=['postponed','date_pending'].includes(status)?null:get('date')||null;
+ return {...previous,date,previousDate:date?previous.previousDate:previous.date||previous.previousDate,endDate:date?previous.endDate||null:null,name:get('name').trim(),sport,modality,status,distanceKm,priority:get('priority'),target:get('target').trim(),confirmed:status==='confirmed',competitionDay:date&&previous.endDate?get('day')||null:null};
 }
 function mediaMarkup(name){
  const media=exerciseMedia(name);if(!media)return '<p class="muted">Todavía no hay fotos para este ejercicio.</p>';
@@ -432,7 +435,7 @@ function monthCalendar(date){
  for(let day=firstMonday;day<=lastSunday;day=addDays(day,1)){
   if(day<first||day>last){cells.push('<div></div>');continue;}
   const plan=planFor(data,day),report=reportFor(data,day);
-  const event=data.profile?.events.find(event=>event.date===day&&event.status!=='cancelled');
+  const event=data.profile?.events.find(event=>event.date===day&&!['cancelled','postponed','date_pending'].includes(event.status));
   cells.push(`<button class="month-day ${report?.type||plan.type}" data-action="month-week" data-date="${day}" ${day===today?'aria-current="date"':''}><strong>${Number(day.slice(-2))}</strong><span>${esc((report?.status!=='skipped'?report?.title:null)||event?.name||plan.title)}</span>${report?`<small>${statuses[report.status]}</small>`:''}</button>`);
  }
  return `<div class="month-calendar">${['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'].map(day=>`<strong>${day}</strong>`).join('')}${cells.join('')}</div>`;
@@ -570,9 +573,9 @@ function readGoals(form){
 
 function seasonSummary(dates){
  const profile=data.profile;
- const phase=phaseFor(dates.includes(today)?today:dates[0]);
- const events=(profile.events||[]).filter(event=>event.date>=dates[0]&&event.date<=dates[6]&&event.status!=='cancelled');
- const next=(profile.events||[]).filter(event=>event.priority==='A'&&event.date>=today&&!['completed','cancelled'].includes(event.status)).sort((a,b)=>a.date.localeCompare(b.date))[0];
+ const phase=phaseFor(dates.includes(today)?today:dates[0],profile.events);
+ const events=(profile.events||[]).filter(event=>event.date>=dates[0]&&event.date<=dates[6]&&!['cancelled','postponed','date_pending'].includes(event.status));
+ const next=(profile.events||[]).filter(event=>event.priority==='A'&&hasConfirmedDate(event)&&event.date>=today).sort((a,b)=>a.date.localeCompare(b.date))[0];
  if(!phase&&!events.length&&!next)return '';
  return `<section class="notice"><strong>${esc(phase||'Calendario deportivo')}</strong>
  ${next?`<p>Próximo objetivo · ${esc(next.name)} · ${Math.round((Date.parse(next.date)-Date.parse(today))/86400000)} días${next.confirmed?'':' · Provisional'}</p>`:''}

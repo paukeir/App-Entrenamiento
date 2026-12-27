@@ -1,5 +1,5 @@
 import {progressExercise} from './progression.js';
-import {competitionPlan} from './season.js';
+import {competitionPlan} from './competition-calendar.js';
 import { fitsAvailability, addDays, planFor, reportFor, validateData, weekDates } from './model.js';
 
 const easy = {type:'run', intensity:'suave', durationMinutes:20, title:'Activación suave', details:'Hasta 20 minutos a ritmo conversacional, incluida la vuelta a la calma. Si tienes molestias o las piernas pesadas, descansa.'};

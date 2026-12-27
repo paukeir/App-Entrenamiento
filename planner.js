@@ -1,4 +1,4 @@
-import {competitionPlan,phaseFor} from './season.js';
+import {competitionPlan,phaseFor} from './competition-calendar.js';
 import {adjustPlyometricPlan} from './plyometrics.js';
 import {progressExercise,refreshFutureLoads} from './progression.js';
 import {revisedWeek} from './plan-updates.js';
@@ -110,7 +110,7 @@ export function prepareNextWeek(data, sourceDate) {
     }
     const adjustment=competitionPlan(date,plan,data.profile.events||[]);
     if(adjustment)plan={...adjustment,source:'rules',basedOnWeek:source[0],rationale:'Se integra la prioridad de las competiciones confirmadas.'};
-    const phase=phaseFor(date);
+    const phase=phaseFor(date,data.profile.events);
     if(phase)plan.phase=phase;
     next.plans[date] = plan;
   });

@@ -1,3 +1,4 @@
+import {updateCompetitionCalendar} from './competition-calendar.js';
 import {applyPlanUpdates} from './plan-updates.js';
 import {agreedGymDate,agreedGym,initialProfile,proposedWeek} from './training-seed.js';
 export const KEY = 'ritmo.v1';
@@ -39,7 +40,7 @@ export function correctInitialGym(data){
 export function upgradeData(data){
   const next=structuredClone(correctInitialGym(data));
   if(!next.profile)next.profile=structuredClone(initialProfile);
-  if(next.corrections?.includes('structured-plans-2026-11-02'))return applyPlanUpdates(next);
+  if(next.corrections?.includes('structured-plans-2026-11-02'))return applyCalendarUpdates(next);
   const alreadyMigrated=next.corrections?.includes('week-2026-11-02');
   // Retain drafts and published sessions created by the previous Pages version.
   const legacyDraft=next.drafts?.['2026-11-02'];
@@ -58,7 +59,7 @@ export function upgradeData(data){
   const sunday=next.plans['2026-11-08'];
   if(sunday&&sunday.distanceKm==null&&sunday.title==='5K opcional · controlada')Object.assign(sunday,{distanceKm:7,maxDistanceKm:9,intensity:'suave',optionalRace:true});
   next.corrections=[...(next.corrections||[]),'agreed-2026-11-03','week-2026-11-02','structured-plans-2026-11-02'];
-  return applyPlanUpdates(next);
+  return applyCalendarUpdates(next);
 }
 export function gymReference(data,date){
   const planned=planFor(data,date);
@@ -131,11 +132,12 @@ export function validateData(data){
       }
     }
     for(const e of p.events){
-      if(!e||!dateOk(e.date)||typeof e.name!=='string'||typeof e.confirmed!=='boolean'||(e.distanceKm!=null&&(!Number.isFinite(e.distanceKm)||e.distanceKm<0||(e.distanceKm===0&&e.sport!=='hybrid'))))throw Error('Carrera no válida.');
+      if(!e||(e.date==null?!['postponed','date_pending','cancelled'].includes(e.status):!dateOk(e.date))||typeof e.name!=='string'||typeof e.confirmed!=='boolean'||(e.distanceKm!=null&&(!Number.isFinite(e.distanceKm)||e.distanceKm<0||(e.distanceKm===0&&e.sport!=='hybrid'))))throw Error('Carrera no válida.');
+      if(e.confirmed&&(!e.date||['postponed','date_pending','cancelled'].includes(e.status)))throw Error('Una competición confirmada requiere fecha y estado válido.');
       if(e.endDate!=null&&(!dateOk(e.endDate)||e.endDate<e.date))throw Error('Fecha final de competición no válida.');
       if(e.competitionDay!=null&&(!dateOk(e.competitionDay)||e.competitionDay<e.date||e.competitionDay>(e.endDate||e.date)))throw Error('La salida debe estar dentro de las fechas de la competición.');
       if(e.priority!=null&&!['','A','B','C'].includes(e.priority))throw Error('Prioridad de competición no válida.');
-      if(e.status!=null&&!['provisional','confirmed','completed','cancelled'].includes(e.status))throw Error('Estado de competición no válido.');
+      if(e.status!=null&&!['provisional','confirmed','completed','cancelled','postponed','date_pending'].includes(e.status))throw Error('Estado de competición no válido.');
     }
   }
   if(data.planningLog!=null&&(!Array.isArray(data.planningLog)||data.planningLog.some(e=>!e||!dateOk(e.week)||!dateOk(e.basedOnWeek)||typeof e.reason!=='string')))throw Error('Resumen de planificación no válido.');
@@ -165,3 +167,9 @@ export function validateData(data){
 
 export const firstWeek={...structuredClone(proposedWeek),[agreedGymDate]:structuredClone(agreedGym)};
 export {suggestWeek} from './planner.js';
+
+function applyCalendarUpdates(data){
+ const updated=applyPlanUpdates(data);
+ updateCompetitionCalendar(updated);
+ return updated;
+}

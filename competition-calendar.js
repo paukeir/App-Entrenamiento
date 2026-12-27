@@ -7,11 +7,7 @@ export function updateCompetitionCalendar(data){
  const events=data.profile.events;
  const nantes=events.find(event=>event.id==='nantes-2027');
  if(nantes?.date==='2027-04-25'){
-  data.profile.undatedEvents??=[];
-  if(!data.profile.undatedEvents.some(event=>event.id===nantes.id))data.profile.undatedEvents.push({
-   ...nantes,date:null,endDate:null,competitionDay:null,previousDate:nantes.date,status:'postponed',confirmed:false,
-  });
-  data.profile.events=events.filter(event=>event!==nantes);
+  Object.assign(nantes,{date:null,endDate:null,competitionDay:null,previousDate:nantes.date,status:'postponed',confirmed:false});
  }
  const valencia=events.find(event=>event.id==='mtri-valencia-2027');
  if(valencia?.date==='2027-06-12'&&(!valencia.status||valencia.status==='provisional'))Object.assign(valencia,{confirmed:true,status:'confirmed'});
@@ -31,17 +27,17 @@ export function updateCompetitionCalendar(data){
 }
 
 export function calendarEvents(profile){
- return [...(profile.events||[]),...(profile.undatedEvents||[])];
+ return profile.events||[];
 }
 export const hasConfirmedDate=event=>Boolean(event?.date&&event.confirmed&&(!event.status||event.status==='confirmed'));
 
 export function phaseFor(date,events=seasonEvents){
- if(date<'2026-12-14'||date>'2027-06-13')return null;
+ if(date<'2026-12-14')return null;
  if(date<='2026-12-20')return 'Recuperación tras Sevilla';
  if(date<='2027-01-13')return 'Adaptación y evaluación del triatlón';
  if(date<'2027-02-01')return 'Base aeróbica multidisciplinar';
  const delta=target=>(Date.parse(target)-Date.parse(date))/86400000;
- const targets=events.filter(event=>hasConfirmedDate(event)&&event.priority==='A'&&!(event.id==='nantes-2027'&&event.date==='2027-04-25'&&events===seasonEvents)).sort((a,b)=>a.date.localeCompare(b.date));
+ const targets=events.filter(event=>hasConfirmedDate(event)&&event.priority==='A').sort((a,b)=>a.date.localeCompare(b.date));
  const underway=targets.find(event=>event.date<=date&&(event.endDate||event.date)>=date);
  if(underway)return underway.name;
  const upcoming=targets.find(event=>delta(event.competitionDay||event.date)>0&&delta(event.competitionDay||event.date)<=6);
@@ -51,8 +47,8 @@ export function phaseFor(date,events=seasonEvents){
  const run=targets.find(event=>event.sport==='run'&&event.distanceKm>=20&&delta(event.date)>6&&delta(event.date)<=28);
  if(run)return 'Preparación específica · '+run.name;
  const triathlon=targets.find(event=>event.sport==='triathlon'&&(event.endDate||event.date)>=date);
- if(triathlon&&delta(triathlon.date)<0)return triathlon.name;
  if(triathlon&&delta(triathlon.date)<=42)return 'Preparación específica de triatlón';
+ if(date>'2027-06-13')return null;
  if(date<='2027-02-28')return 'Desarrollo aeróbico · running, natación, ciclismo y fuerza';
  return 'Desarrollo multidisciplinar · resistencia, velocidad y fuerza';
 }

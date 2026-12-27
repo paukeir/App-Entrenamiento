@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {initialData,upgradeData,validateData} from '../model.js';
-import {competitionPlan,estimateTriathlon,triathlonAssessment} from '../season.js';
+import {estimateTriathlon,triathlonAssessment} from '../season.js';
+import {competitionPlan} from '../competition-calendar.js';
 import {reviewRemainingWeek} from '../adaptive.js';
 import {progressExercise} from '../progression.js';
 
@@ -11,8 +12,10 @@ test('La migración del calendario conserva los registros y no vuelve a confirma
  assert.deepEqual(migrated.reports.filter(r=>r.date!=='2026-12-15'),original.reports);
  const nantes=migrated.profile.events.find(e=>e.id==='nantes-2027');
  const tri=migrated.profile.events.find(e=>e.id==='mtri-valencia-2027');
- assert.equal(nantes.confirmed,true);
- assert.equal(tri.confirmed,false);
+ assert.equal(nantes.confirmed,false);
+ assert.equal(nantes.date,null);
+ assert.equal(nantes.status,'postponed');
+ assert.equal(tri.confirmed,true);
  assert.equal(migrated.profile.events.filter(e=>e.id?.startsWith('circuit-')).length,8);
  tri.modality='sprint';
  assert.equal(upgradeData(migrated).profile.events.find(e=>e.id===tri.id).modality,'sprint');

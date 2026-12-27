@@ -15,8 +15,8 @@ const circuit=[
 ];
 export const seasonEvents=[
  ...circuit.map(([date,name,distanceKm,priority])=>({id:'circuit-'+date,date:'2027-'+date,name,distanceKm,priority,confirmed:false,status:'provisional',sport:'run',homologated:distanceKm===5})),
- {id:'nantes-2027',date:'2027-04-25',name:'Media Maratón de Nantes',location:'Nantes, Francia',sport:'run',distanceKm:21.0975,confirmed:true,status:'confirmed',priority:'A'},
- {id:'mtri-valencia-2027',date:'2027-06-12',endDate:'2027-06-13',name:'Mediterránea Triatlón Valencia',sport:'triathlon',distanceKm:47.2,modality:'olympic',confirmed:false,status:'provisional',priority:'A',evaluationDate:'2027-01-13',registrationDate:'2027-01-14'},
+ {id:'nantes-2027',date:null,previousDate:'2027-04-25',name:'Media Maratón de Nantes',location:'Nantes, Francia',sport:'run',distanceKm:21.0975,confirmed:false,status:'postponed',priority:'A'},
+ {id:'mtri-valencia-2027',date:'2027-06-12',endDate:'2027-06-13',name:'Mediterránea Triatlón Valencia',sport:'triathlon',distanceKm:47.2,modality:'olympic',confirmed:true,status:'confirmed',priority:'A',evaluationDate:'2027-01-13',registrationDate:'2027-01-14'},
 ];
 const strength=[
  ['Press de piernas',40,'total',10,12,[10,10],'1 × 10'],
@@ -48,27 +48,12 @@ export function applySeason(data){
  if(data.planUpdates?.[revision]||!data.profile)return;
  const {profile}=data;
  for(const event of seasonEvents){
-  const found=profile.events.find(old=>old.id===event.id||old.date===event.date&&old.name===event.name);
+  const found=profile.events.find(old=>old.id===event.id||(old.date===event.date||old.date===event.previousDate)&&old.name===event.name);
   if(found)Object.assign(found,{...event,...found});
   else profile.events.push(structuredClone(event));
  }
  profile.references2027??=structuredClone(seasonReferences);
  (data.planUpdates??={})[revision]=true;
-}
-
-export function phaseFor(date){
- if(date<'2026-12-14'||date>'2027-06-13')return null;
- const phases=[
-  ['2026-12-20','Recuperación tras Sevilla'],
-  ['2027-01-13','Adaptación y evaluación del triatlón'],
-  ['2027-02-28','Base aeróbica multidisciplinar'],
-  ['2027-04-25','Preparación de Nantes · mantener natación y bicicleta'],
-  ['2027-05-04','Recuperación tras Nantes'],
-  ['2027-06-05','Preparación específica de triatlón'],
-  ['2027-06-11','Puesta a punto del triatlón'],
-  ['2027-06-13','Mediterránea Triatlón Valencia'],
- ];
- return phases.find(([end])=>date<=end)[1];
 }
 
 export function estimateTriathlon(modality,{swimPace,bikeSpeed,runPace,t1,t2}){
@@ -91,28 +76,4 @@ export function triathlonAssessment(reports,end='2027-01-13'){
   !concerns&&measures.every((value,i)=>value>=[500,1000,25,8][i])?'Valora el olímpico si la recuperación y la disponibilidad son sostenibles.':
   'Valora sprint como opción conservadora. Revisa las métricas que faltan y la recuperación antes de decidir.';
  return {measures,recommendation,count:recent.length};
-}
-
-export function competitionPlan(date,plan,events){
- const active=events.filter(e=>e.confirmed&&e.priority&&e.status!=='cancelled'&&(!e.endDate||e.competitionDay)).map(e=>({...e,date:e.competitionDay||e.date}));
- const exact=active.find(e=>e.date===date);
- if(plan?.eventId&&!exact)return {type:'rest',title:'Día por revisar',details:'La competición de este día ya no está confirmada. Revisa qué actividad encaja con tu recuperación.'};
- if(exact){
-  const key=exact.modality;
-  const segments=triathlonDistances[key];
-  return {type:exact.sport==='triathlon'?'brick':'run',sport:exact.sport||'run',title:exact.name,
-   distanceKm:exact.distanceKm??null,intensity:exact.priority==='C'?'controlada':'carrera',
-   eventId:exact.id||exact.date+'-'+exact.name,eventPriority:exact.priority,
-   details:segments?`${segments.swim} m natación · ${segments.bike} km bicicleta · ${segments.run} km carrera.`:
-    exact.priority==='C'?'Carrera como entrenamiento controlado. Ajusta el esfuerzo a la recuperación.':'Competición confirmada. Sustituye el trabajo de calidad más cercano.'};
- }
- if(!plan||plan.type==='rest'||plan.eventId)return null;
- const intense=['series','tempo','umbral','tirada larga','intenso','carrera'].includes(plan.intensity);
- const legs=plan.type==='plyo'||plan.type==='gym'&&(!plan.exercises?.length||plan.exercises.some(e=>e.lowerBody));
- const race=active.find(e=>{
-  const delta=(Date.parse(e.date)-Date.parse(date))/86400000;
-  return (e.priority==='A'&&delta>=-3&&delta<=6)||(e.priority==='B'&&delta>=-1&&delta<=3)||(e.priority==='C'&&delta===1&&legs);
- });
- if(!race||(!intense&&!legs))return null;
- return {type:'rest',title:'Recuperación · '+race.name,details:'Se retira el trabajo exigente de piernas o de resistencia en este día para proteger la competición y su recuperación.'};
 }
