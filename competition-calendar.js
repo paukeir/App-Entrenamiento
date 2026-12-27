@@ -7,7 +7,11 @@ export function updateCompetitionCalendar(data){
  const events=data.profile.events;
  const nantes=events.find(event=>event.id==='nantes-2027');
  if(nantes?.date==='2027-04-25'){
-  Object.assign(nantes,{date:null,endDate:null,competitionDay:null,previousDate:nantes.date,status:'postponed',confirmed:false});
+  data.profile.undatedEvents??=[];
+  if(!data.profile.undatedEvents.some(event=>event.id===nantes.id))data.profile.undatedEvents.push({
+   ...nantes,date:null,endDate:null,competitionDay:null,previousDate:nantes.date,status:'postponed',confirmed:false,
+  });
+  data.profile.events=events.filter(event=>event!==nantes);
  }
  const valencia=events.find(event=>event.id==='mtri-valencia-2027');
  if(valencia?.date==='2027-06-12'&&(!valencia.status||valencia.status==='provisional'))Object.assign(valencia,{confirmed:true,status:'confirmed'});
@@ -26,6 +30,9 @@ export function updateCompetitionCalendar(data){
  data.planUpdates[revision]=true;
 }
 
+export function calendarEvents(profile){
+ return [...(profile.events||[]),...(profile.undatedEvents||[])];
+}
 export const hasConfirmedDate=event=>Boolean(event?.date&&event.confirmed&&(!event.status||event.status==='confirmed'));
 
 export function phaseFor(date,events=seasonEvents){
