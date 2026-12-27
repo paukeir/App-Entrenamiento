@@ -72,6 +72,68 @@ function applyUpperBodyCorrection(data){
  data.planUpdates[upperBodyRevision]=true;
 }
 
+
+const returnRevision='return-2026-12-28-r1';
+const returnDate='2026-12-27';
+const referenceExercise = (name,sets,reps,weight,extra={})=>e(name,sets,reps,'Conserva margen y buena técnica.',{weight,...extra});
+export const januaryStrength={
+ upper:[
+  referenceExercise('Jalón al pecho',3,12,45),
+  referenceExercise('Press vertical convergente',3,12,40),
+  referenceExercise('Remo en máquina',3,12,40),
+  referenceExercise('Press de hombros en máquina',3,10,10,{unit:'por lado',maxReps:12}),
+  referenceExercise('Elevaciones laterales',2,12,5,{unit:'por lado',maxReps:15}),
+  referenceExercise('Tríceps en polea',2,12,25),
+  referenceExercise('Bíceps en polea',2,10,30,{maxReps:12}),
+  referenceExercise('Plancha',3,null,null,{unit:'segundos',durationSeconds:45}),
+  referenceExercise('Dead bug',2,10,null,{unit:'peso corporal',note:'10 por lado. Mantén la zona lumbar estable.'}),
+ ],
+ lower:[
+  referenceExercise('Press de piernas',2,10,40,{lowerBody:true,maxReps:12,warmup:'Una serie suave de aproximación.'}),
+  referenceExercise('Peso muerto rumano',2,10,7.5,{unit:'por lado',lowerBody:true,maxReps:14,warmup:'Una serie con la barra. Introduce su peso si lo conoces.'}),
+  referenceExercise('Elevaciones de pelvis',3,12,null,{unit:'peso corporal',lowerBody:true,maxReps:15}),
+  referenceExercise('Abducción de cadera en máquina',2,12,60,{lowerBody:true,maxReps:15}),
+  referenceExercise('Step-ups',2,8,null,{unit:'peso corporal',lowerBody:true,note:'8 por lado. Baja de forma controlada y evita impulsarte con la pierna de atrás.'}),
+  referenceExercise('Elevaciones de sóleo sentado',2,15,10,{lowerBody:true}),
+  referenceExercise('Jalón al pecho',2,12,45),
+  referenceExercise('Press inclinado convergente de placas',2,12,40),
+  referenceExercise('Plancha lateral',2,null,null,{unit:'segundos',durationSeconds:30,note:'30 s por lado.'}),
+ ],
+};
+export const returnWeek={
+ '2026-12-28':{type:'run',title:'Rodaje suave · 4 km si estás recuperado',details:'Empieza 5 min suave. Completa 4 km a 6:20–6:45/km y a esfuerzo conversacional. Termina con unos minutos de caminata. Si notas fatiga o molestias con las plantillas, sustituye por descanso o movilidad.',distanceKm:4,intensity:'suave',durationMinutes:30},
+ '2026-12-29':{type:'gym',title:'Fuerza · tren superior y core',details:'Calienta y haz una serie ligera antes del primer ejercicio de cada grupo. Usa las cargas como referencias y conserva 2–3 RIR.',exercises:januaryStrength.upper,durationMinutes:55},
+ '2026-12-30':{type:'run',title:'Calidad · 3 × 500 m',details:'Calienta con 2 km suaves. Haz 3 × 500 m a 5:15–5:25/km, con 2 min de trote entre repeticiones. Termina con 1 km suave. Si tienes fatiga, haz en su lugar un rodaje fácil a esfuerzo conversacional.',distanceKm:4.5,intensity:'series',durationMinutes:35},
+ '2026-12-31':{type:'gym',title:'Fuerza · tren inferior y pelvis',details:'Empieza con movilidad y series de aproximación. Usa cargas moderadas y reduce el volumen si persiste la fatiga del miércoles.',exercises:januaryStrength.lower,durationMinutes:55},
+ '2027-01-01':{type:'rest',title:'Descanso',details:'Recuperación y movilidad cómoda si te apetece.'},
+ '2027-01-02':{type:'swim',title:'Natación en piscina · 1.000 m',details:'200 m suaves. 4 × 50 m de técnica con 20 s de pausa, alternando exhalación bajo el agua y deslizamiento. 4 × 100 m de crol cómodo con 25 s de pausa. 200 m suaves para terminar.',distanceKm:1,intensity:'suave',durationMinutes:35},
+ '2027-01-03':{type:'run',title:'Tirada larga suave · 8–10 km',details:'Empieza con 10 min muy suaves. Completa 8 km a esfuerzo conversacional y amplía hasta 10 km solo si has tolerado la carga semanal y estás recuperado. Referencia 6:10–6:45/km. Termina a ritmo fácil.',distanceKm:8,maxDistanceKm:10,intensity:'suave',durationMinutes:65},
+};
+function applyReturnPlan(data){
+ if(data.planUpdates[returnRevision])return;
+ const report=data.reports.find(item=>item.date===returnDate);
+ const measured={distance:7.01,duration:'43:15',pace:'6:10',heartRate:157,elevation:11,calories:553};
+ if(!report){
+  data.reports.push({id:'run-2026-12-27',date:returnDate,type:'run',title:'Rodaje aeróbico de vuelta',status:'completed',origin:'manual',...measured});
+ }else if(report.type==='run'&&report.status==='completed'){
+  for(const [key,value] of Object.entries(measured))if(report[key]==null||report[key]==='')report[key]=value;
+ }
+ const profile=data.profile;
+ if(profile){
+  profile.athlete={name:'Pau',heightCm:183,referenceWeightKg:85,...profile.athlete,watch:'Suunto Run 2'};
+  profile.benchmarks??=[];
+  for(const [label,time] of [['5K','25:47'],['10K','54:14']]){
+   if(!profile.benchmarks.some(mark=>mark.label===label))profile.benchmarks.push({label,time});
+  }
+  profile.temporaryAvailability??={from:'2026-12-28',through:'2027-01-31',days:{1:{rest:false},3:{rest:false}}};
+  profile.goals??=[];
+  for(const [title,status] of [['5K sub-24','Potencial'],['10K sub-50','Potencial'],['Media maratón sub-1h55','Potencial'],['Media maratón sub-1h50','Aspiración'],['Nadar 1.500 m continuos con comodidad','Potencial']]){
+   if(!profile.goals.some(goal=>goal.title===title))profile.goals.push({title,status});
+  }
+ }
+ reviseWeek(data,returnRevision,returnWeek);
+}
+
 function reviseWeek(next,revision,week){
  if(next.planUpdates[revision])return false;
  next.planArchive??={};
@@ -104,5 +166,6 @@ export function applyPlanUpdates(data){
  reviseWeek(next,recoveryRevision,recoveryWeek);
  applyUpperBodyCorrection(next);
  applySeason(next);
+ applyReturnPlan(next);
  return next;
 }
