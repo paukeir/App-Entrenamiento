@@ -76,10 +76,23 @@ export function planFor(data,date){
  if(p.optionalRace&&data.profile?.events.some(e=>e.date===date&&e.confirmed))return {...p,distanceKm:5,maxDistanceKm:null,intensity:'carrera',title:'5K · controlada',details:'Participación confirmada: 5 km de forma controlada, sin buscar récord. Calienta 10–15 min.'};
  return p;
 }
+export function availabilityFor(data,date){
+  const day=new Date(date+'T12:00Z').getUTCDay();
+  const base=data.profile?.availability?.[day];
+  const temporary=data.profile?.temporaryAvailability;
+  if(!temporary||date<temporary.from||date>temporary.through||!temporary.days?.[day])return base;
+  const slot={...base,...temporary.days[day]};
+  if(slot.start&&slot.end){
+   const minutes=time=>time.split(':').reduce((total,part)=>total*60+Number(part),0);
+   const length=minutes(slot.end)-minutes(slot.start);
+   slot.minutes=Math.max(0,Math.min(slot.minutes??length,length));
+  }
+  return slot;
+}
 export function fitsAvailability(data,date,plan,{preferRest=false}={}){
   if(plan.type==='rest')return true;
   const day=new Date(date+'T12:00Z').getUTCDay();
-  const slot=data.profile?.availability?.[day];
+  const slot=availabilityFor(data,date);
   if(slot?.rest??(preferRest&&[1,3].includes(day)))return false;
   if(slot?.minutes!=null&&(!(plan.durationMinutes>0)||plan.durationMinutes>slot.minutes))return false;
   if(plan.type==='gym'&&slot?.gym===false)return false;
@@ -128,6 +141,18 @@ export function validateData(data){
         if(slot.minutes!=null&&(!Number.isInteger(slot.minutes)||slot.minutes<0||slot.minutes>600))throw Error('Duración disponible no válida.');
         for(const key of ['rest','gym','pool','outside','double'])if(slot[key]!=null&&typeof slot[key]!=='boolean')throw Error('Acceso o disponibilidad no válidos.');
         for(const key of ['work','commitment'])if(slot[key]!=null&&typeof slot[key]!=='string')throw Error('Horario o compromiso no válidos.');
+      }
+    }
+    if(p.bikeAvailableFrom!=null&&!dateOk(p.bikeAvailableFrom))throw Error('Fecha de disponibilidad de bicicleta no válida.');
+    const period=p.temporaryAvailability;
+    if(period!=null){
+      if(!dateOk(period.from)||!dateOk(period.through)||period.from>period.through)throw Error('Periodo de disponibilidad no válido.');
+      if(!period.days||typeof period.days!=='object'||Array.isArray(period.days))throw Error('Disponibilidad temporal no válida.');
+      for(const [day,slot] of Object.entries(period.days)){
+        if(!/^[0-6]$/.test(day)||!slot||typeof slot!=='object')throw Error('Día de disponibilidad no válido.');
+        for(const field of ['start','end'])if(slot[field]!=null&&!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(slot[field]))throw Error('Hora de disponibilidad no válida.');
+        if(slot.start&&slot.end&&slot.start>=slot.end)throw Error('La hora de fin debe ser posterior al inicio.');
+        if(slot.rest!=null&&typeof slot.rest!=='boolean')throw Error('Disponibilidad de descanso no válida.');
       }
     }
     for(const e of p.events){
