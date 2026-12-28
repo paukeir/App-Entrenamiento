@@ -15,8 +15,10 @@ export function previewTrainingImport(data,bundle){
    const normalize=name=>name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
    const sameRace=stored.date===report.date&&stored.type==='run'&&stored.status!=='skipped'&&report.isRace&&
      (stored.id===report.id||normalize(stored.title).includes(normalize(report.title)));
-   const keys=['officialSeconds','officialDistanceKm','stravaSeconds','duration','distance','heartRate','splits','isRace'];
-   const fill=sameRace?Object.fromEntries(keys.filter(key=>(stored[key]==null||stored[key]==='')&&report[key]!=null).map(key=>[key,report[key]])):{};
+   const sameRun=stored.date===report.date&&stored.type==='run'&&report.type==='run'&&stored.status==='completed'&&report.status==='completed'&&
+     (stored.id===report.id||stored.duration===report.duration&&stored.distance===report.distance);
+   const keys=['officialSeconds','officialDistanceKm','stravaSeconds','duration','distance','heartRate','splits','isRace','pace','elevation','calories'];
+   const fill=(sameRace||sameRun)?Object.fromEntries(keys.filter(key=>(stored[key]==null||stored[key]==='')&&report[key]!=null).map(key=>[key,report[key]])):{};
    if(Object.keys(fill).length){
     Object.assign(next.reports.find(r=>r.id===stored.id),fill);
     added.push(report.date+' · '+report.title+' (datos que faltaban)');
@@ -36,9 +38,15 @@ export function previewTrainingImport(data,bundle){
  }
  const profileAdded=[];
  for(const [key,value] of Object.entries(values)){
-  if(key==='goals'&&Array.isArray(value)&&Array.isArray(next.profile.goals)){
-   const additions=value.filter(goal=>!next.profile.goals.some(existing=>existing.title===goal.title));
-   if(additions.length){next.profile.goals.push(...structuredClone(additions));profileAdded.push(key);}
+  if(['goals','benchmarks'].includes(key)&&Array.isArray(value)&&Array.isArray(next.profile[key])){
+   const field=key==='goals'?'title':'label';
+   const additions=value.filter(item=>!next.profile[key].some(existing=>existing[field]===item[field]));
+   if(additions.length){next.profile[key].push(...structuredClone(additions));profileAdded.push(key);}
+   continue;
+  }
+  if(key==='athlete'&&value&&next.profile.athlete){
+   const missing=Object.entries(value).filter(([field])=>next.profile.athlete[field]==null);
+   if(missing.length){Object.assign(next.profile.athlete,Object.fromEntries(missing));profileAdded.push(key);}
    continue;
   }
   if(value!=null&&(next.profile[key]==null||
@@ -48,7 +56,7 @@ export function previewTrainingImport(data,bundle){
   }
  }
  for(const event of profile.events??[]){
-  if(!next.profile.events.some(e=>e.date===event.date)) {
+  if(!next.profile.events.some(e=>e.id&&e.id===event.id||event.date&&e.date===event.date)) {
    next.profile.events.push(structuredClone(event));
    added.push(event.date+' · '+event.name+' (competición)');
   }

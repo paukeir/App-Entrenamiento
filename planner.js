@@ -96,11 +96,12 @@ export function prepareNextWeek(data, sourceDate) {
         plan.rationale=scale<1?'Se reduce la distancia registrada en la disciplina para facilitar la recuperación.':'Usa la última distancia completada en la disciplina. Conserva intensidad aeróbica y revisa cómo recuperas.';
       }
     }
-    if(!fitsAvailability(data,date,plan))plan={
+    const bicyclePending=date>='2026-12-28'&&plan.type==='bike'&&(!data.profile.bikeAvailableFrom||date<data.profile.bikeAvailableFrom);
+    if(bicyclePending||!fitsAvailability(data,date,plan))plan={
       type:'rest',title:'Descanso · disponibilidad',details:'La sesión de referencia no encaja en el tiempo o los recursos disponibles para este día.',
       source:'rules',basedOnWeek:source[0],rationale:reason,
     };
-    if(plan.type==='rest'&&date>='2026-12-21'&&date<='2027-01-13'&&i===5&&!fatigue&&!events.length&&!nearbyRace){
+    if(plan.type==='rest'&&data.profile.bikeAvailableFrom&&date>=data.profile.bikeAvailableFrom&&i===5&&!fatigue&&!events.length&&!nearbyRace){
       const reference=data.reports.filter(r=>r.type==='bike'&&r.status==='completed'&&!r.isCommute&&r.date<date&&r.date>=addDays(date,-35)&&r.duration).sort((a,b)=>b.date.localeCompare(a.date))[0];
       if(reference){
         const minutes=reference.duration.split(':').reduce((sum,value)=>sum*60+Number(value),0)/60;

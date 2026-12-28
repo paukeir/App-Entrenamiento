@@ -80,3 +80,11 @@ Al guardar un cambio, la revisión de carga puede proponer reducciones en días 
 El calendario migra Nantes, el triatlón de Valencia y el circuito popular una sola vez. Edita participación, prioridad, modalidad y objetivo en Mi objetivo. Las pruebas provisionales aparecen como objetivos, sin convertirse en sesiones de competición hasta confirmarlas. En Evolución, la comparación de modalidades usa las distancias de Valencia, parámetros introducidos y tiempos de transición. El informe de enero mide únicamente las sesiones registradas y distingue distancia total y distancia continua.
 
 Las referencias comunicadas sin fecha se conservan como referencias de partida y no se introducen como sesiones ficticias. Los resultados privados de la cuenta se siguen guardando en Supabase. Los valores de partida incorporados al código de esta aplicación son visibles en el repositorio. Usa las pantallas de registro para añadir métricas opcionales y actividades combinadas. La carga semanal muestra minutos, volumen por disciplina, contactos y el cálculo min × RPE donde hay datos.
+
+## Entrenamiento adaptativo y carga
+
+En **Mi objetivo → Preferencias de planificación** se puede editar un periodo temporal, sus horarios y la fecha confirmada de disponibilidad de bicicleta. **Actualizar** revisa los días pendientes y la semana siguiente. Usa los registros recientes, las competiciones y las restricciones para proponer cambios. El plan de vuelta se aplica una sola vez. Las sesiones realizadas se conservan.
+
+El registro de gimnasio permite indicar calentamiento o serie efectiva, RIR, descanso, técnica, sensaciones y molestias por serie. Una subida requiere alcanzar el rango completo, margen y técnica suficientes y un incremento configurado. Evolución muestra cargas, series, repeticiones, volumen efectivo y comparativas por deporte. La carga de una sesión solo se calcula cuando existen duración y RPE registrados.
+
+Los datos personales adicionales se pueden introducir desde **Pegar historial** o **Incorporar historial**. RITMO muestra una vista previa, conserva los registros coincidentes y completa métricas ausentes cuando coinciden la fecha y la actividad.

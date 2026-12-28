@@ -1,6 +1,7 @@
+import {januaryStrength,returnWeek} from './plan-updates.js';
 import {progressExercise} from './progression.js';
 import {competitionPlan} from './competition-calendar.js';
-import { fitsAvailability, addDays, planFor, reportFor, validateData, weekDates } from './model.js';
+import { availabilityFor, fitsAvailability, addDays, planFor, reportFor, validateData, weekDates } from './model.js';
 
 const easy = {type:'run', intensity:'suave', durationMinutes:20, title:'Activación suave', details:'Hasta 20 minutos a ritmo conversacional, incluida la vuelta a la calma. Si tienes molestias o las piernas pesadas, descansa.'};
 const recovery = {type:'rest', title:'Descanso', details:'Prioriza sueño y recuperación. Movilidad suave si te resulta cómoda.'};
@@ -159,7 +160,8 @@ const gymBlocks={
 
 function adaptiveSession(data,date,recent,recoveryNeeded,previous,preferredType){
  const day=new Date(date+'T12:00Z').getUTCDay();
- const slot=data.profile?.availability?.[day];
+ const slot=availabilityFor(data,date);
+ if(date>='2027-01-04')return seasonSession(data,date,recent,recoveryNeeded,previous,preferredType,day,slot);
  const defaults={0:'run',1:'rest',2:'gym',3:'rest',4:'run',5:'swim',6:'gym'};
  const type=preferredType||(day===5&&slot?.pool===false?'bike':defaults[day]);
  if(type==='rest'||slot?.minutes===0)return recovery;
@@ -185,6 +187,87 @@ function adaptiveSession(data,date,recent,recoveryNeeded,previous,preferredType)
  return {type:'run',title:recoveryNeeded?'Rodaje suave · recuperación':day===0?'Rodaje de resistencia suave':'Rodaje suave',intensity:'suave',durationMinutes,distanceKm,details:'Ritmo conversacional. Acorta la sesión si aparecen molestias o no has recuperado.'};
 }
 
+
+function seasonSession(data,date,recent,recoveryNeeded,previous,preferredType,day,slot){
+ const cycling=Boolean(data.profile?.bikeAvailableFrom&&date>=data.profile.bikeAvailableFrom);
+ const roles={0:'run',1:'run',2:'gym',3:'run',4:'gym',5:'swim',6:'rest'};
+ let type=preferredType||roles[day];
+ if(type==='bike'&&!cycling)type=day===6?'rest':roles[day];
+ const recentBreak=Array.from({length:5},(_,i)=>reportFor(data,addDays(date,-i-1))).some(report=>report?.status==='skipped');
+ const optionalSwim=day===6&&!recoveryNeeded&&(recentBreak||previous?.type==='rest');
+ if(optionalSwim)type='swim';
+ if(!preferredType&&cycling&&date>='2027-02-01'&&day===3)type='bike';
+ if(!preferredType&&cycling&&date>='2027-05-04'&&day===0)type='bike';
+ if(slot?.rest||slot?.minutes===0||type==='rest')return recovery;
+ const cap=minutes=>Math.min(slot?.minutes??minutes,minutes);
+ if(type==='gym'){
+  const lower=day===4&&!recoveryNeeded&&!demandingLegs(previous);
+  if(day===4&&!lower)return recovery;
+  const block=januaryStrength[lower?'lower':'upper'];
+  const recentGym=recent.filter(r=>r.type==='gym'&&r.status==='completed');
+  const returning=recentGym.length<2||recoveryNeeded;
+  const exercises=block.map(e=>progressExercise({...e,sets:returning?Math.min(e.sets,2):e.sets},data.reports,date,{
+   deload:returning,references:data.profile?.references2027?.strength,
+  }));
+  const adapted=recent.some(r=>r.type==='run'&&r.status==='completed'&&r.date>=addDays(date,-7)&&r.feeling!=='Molestias');
+  const plyometrics=lower&&adapted&&!returning&&!recoveryNeeded;
+  const technique=plyometrics?' Antes de las cargas y después de calentar, dedica 5–10 min a 2 × 10 pogo jumps (saltos bajos desde tobillos), 2 × 5 saltos verticales controlados y 2 × 8 laterales con ambos pies. Aterriza suave, descansa entre series y para si hay molestias.':'';
+  return {type,sport:'strength',title:lower?'Fuerza · tren inferior y pelvis':'Fuerza · tren superior y core',
+   durationMinutes:cap(55),exercises,details:(returning?'Semana de readaptación. Reduce series y conserva 2–3 RIR.':'Calienta y usa las últimas cargas válidas. Trabaja con 2–3 RIR.')+technique};
+ }
+ if(type==='swim')return swimSession(recent,date,optionalSwim,cap(35),recoveryNeeded);
+ if(type==='bike'){
+  const recentBike=recent.find(r=>r.type==='bike'&&r.status==='completed'&&!r.isCommute&&r.rpe!=null&&r.rpe<=6);
+  const triathlon=data.profile?.events.find(event=>event.sport==='triathlon'&&event.confirmed&&event.date>=date);
+  const transition=day===0&&date>='2027-05-04'&&slot?.double&&!recoveryNeeded&&recentBike&&triathlon?.modality;
+  const minutes=cap(transition?(triathlon.modality==='olympic'?55:40):40);
+  if(transition&&minutes>=35)return {type:'brick',title:'Transición bicicleta → carrera',intensity:'suave',durationMinutes:minutes,details:'Bicicleta aeróbica '+(minutes-10)+' min y 10 min de carrera conversacional. Ensaya una transición tranquila.'};
+  return {type,title:'Bicicleta aeróbica',intensity:'suave',durationMinutes:minutes,details:'Empieza suave. Pedalea a esfuerzo conversacional y mantén una cadencia cómoda. Termina con 5 min fáciles.'};
+ }
+ const easyRuns=recent.filter(r=>r.type==='run'&&r.status==='completed'&&!r.isRace&&r.distance>0&&(r.rpe==null||r.rpe<7)&&r.feeling!=='Molestias');
+ const recentRuns=easyRuns.filter(r=>r.date>=addDays(date,-14));
+ const distanceReference=Math.max(0,...recentRuns.map(r=>r.distance));
+ if(day===3&&recentRuns.length>=2&&!recoveryNeeded&&!demandingLegs(previous)&&cap(35)>=35){
+  const currentPhase=date>='2027-03-01'&&date<'2027-06-01';
+  const recentQuality=recent.filter(r=>r.type==='run'&&r.status==='completed'&&r.rpe>=6&&r.rpe<=7&&!r.isRace);
+  if(currentPhase&&recentQuality.length>=2){
+   const alternate=Math.floor(Date.parse(date)/(7*86400000))%2===0;
+   return alternate
+    ?{type:'run',title:'Tempo · 2 × 8 min',intensity:'tempo',durationMinutes:cap(40),details:'Calienta 10 min. Haz 2 × 8 min a esfuerzo sostenido y controlado, con 3 min suaves. Referencia 5:20–5:35/km si se ajusta al esfuerzo. Termina con 8–10 min fáciles.'}
+    :{type:'run',title:'Calidad · 3 × 1.000 m',intensity:'series',distanceKm:6,durationMinutes:cap(40),details:'Calienta 2 km. Haz 3 × 1.000 m a esfuerzo controlado, con 2 min de trote. Usa 5:00–5:15/km solo si puedes sostenerlo sin forzar. Termina con 1 km suave.'};
+  }
+  return {...returnWeek['2026-12-30'],details:returnWeek['2026-12-30'].details+' Usa el extremo cómodo del rango si estás retomando la continuidad.'};
+ }
+ const long=day===0&&!recoveryNeeded;
+ const minutes=cap(long?55:30);
+ const distanceKm=slot?.minutes==null&&distanceReference>0?Math.round(distanceReference*(long?1:recoveryNeeded ? 0.55 : 0.72)*10)/10:null;
+ return {type:'run',title:long?'Tirada suave de resistencia':recoveryNeeded?'Rodaje de recuperación':'Rodaje aeróbico y técnica',
+  intensity:'suave',durationMinutes:minutes,distanceKm,
+  details:long?'Empieza con 10 min suaves. Mantén un ritmo conversacional, aprox. 6:10–6:45/km si encaja con tu esfuerzo. Termina fácil.':
+   recoveryNeeded?'Empieza y termina suave. Corre solo si estás recuperado, a esfuerzo conversacional, aprox. 6:30–7:00/km.':
+   'Calienta 8–10 min. Corre a esfuerzo conversacional, aprox. 6:10–6:40/km. Si vas cómodo, haz 3 progresivos de 15 s, acelerando de forma gradual y sin esprintar, con 45 s suaves. Termina con 5 min fáciles.'};
+}
+
+function swimSession(recent,date,endurance,minutes,recoveryNeeded){
+ const references=recent.filter(r=>r.type==='swim'&&r.status==='completed'&&r.date<date&&r.distance>0);
+ const last=references[0];
+ const sustained=references.filter(r=>r.continuousMeters>0&&r.rpe!=null&&r.rpe<=6&&!['Cansado','Molestias'].includes(r.feeling));
+ const previousContinuous=Math.min(...sustained.slice(0,2).map(r=>r.continuousMeters));
+ const nextBlock=endurance&&!recoveryNeeded&&sustained.length>=2
+  ?[50,100,200,400,750,1500].find(size=>size>previousContinuous&&size<=previousContinuous+100)||Math.min(1500,Math.floor(previousContinuous/50)*50)
+  :endurance?100:50;
+ if(minutes<35)return {type:'swim',title:'Natación técnica por tiempo',intensity:'suave',durationMinutes:minutes,details:'Empieza suave. Alterna bloques de 50 m de técnica con 20 s de pausa. Reserva los últimos minutos para nadar suave.'};
+ const total=Math.max(300,Math.min(endurance?1200:1000,Math.floor((last?.distance||0.8)*1000/50)*50));
+ const warmup=total>=600?200:100;
+ const cooldown=100;
+ const main=total-warmup-cooldown;
+ const block=Math.min(nextBlock,main);
+ const repeats=Math.floor(main/block), remainder=main%block;
+ return {type:'swim',title:endurance?'Natación de resistencia · opcional':'Natación técnica',intensity:'suave',distanceKm:total/1000,durationMinutes:minutes,
+  details:warmup+' m suaves. '+repeats+' × '+block+' m de crol cómodo con 25 s de pausa. '+(remainder?remainder+' m de crol suave. ':'')+
+   (endurance?'Mantén respiración controlada. ':'Alterna exhalación bajo el agua y deslizamiento técnico. ')+cooldown+' m de vuelta a la calma.'};
+}
+
 function sameSession(current,candidate){
  if(!current)return false;
  const relevant=plan=>[plan.type,plan.title,plan.details,plan.intensity,plan.distanceKm??null,plan.durationMinutes??null,
@@ -200,6 +283,11 @@ export function reviewRemainingWeek(data,today,changedDate=today,{includeNext=fa
  let pendingDays=0;
  let undefinedDays=0;
  const recent=data.reports.filter(r=>r.date<=today&&r.date>=addDays(today,-21)&&r.status!=='skipped').sort((a,b)=>b.date.localeCompare(a.date));
+ const hardWeek=recent.filter(r=>r.date>=addDays(today,-7)&&(r.rpe>=7||r.isRace)).length>=3;
+ const completedDistance=from=>recent.filter(r=>r.type==='run'&&r.status==='completed'&&!r.isRace&&r.date>=from&&r.date<addDays(from,7)).reduce((sum,r)=>sum+(r.distance||0),0);
+ const lastWeek=completedDistance(addDays(today,-7));
+ const priorWeek=completedDistance(addDays(today,-14));
+ const weeklyCeiling=Math.max(lastWeek,priorWeek)*(hardWeek?0.8:1.08);
  const strenuous=recent.some(r=>r.date>=addDays(today,-2)&&(r.rpe>=8||r.feeling==='Cansado'||r.feeling==='Molestias'||r.isRace));
  const days=weekDates(start);
  const nextStart=addDays(days[0],7);
@@ -212,14 +300,30 @@ export function reviewRemainingWeek(data,today,changedDate=today,{includeNext=fa
   const prior=addDays(date,-1);
   const previous=reportFor(data,prior)||changes[prior]||data.plans[prior];
   const check=data.checkIns?.[date]||data.checkIns?.[prior]||((date<=addDays(today,2))?data.checkIns?.[today]:null);
-  const recoveryNeeded=Boolean(strenuous||check?.pain||check?.fatigue>=4||check?.muscleFatigue>=4);
+  const recoveryNeeded=Boolean(hardWeek||strenuous||check?.pain||check?.fatigue>=4||check?.muscleFatigue>=4);
   const undefinedPlan=!current||/por definir|pendiente de plan/i.test(current.title);
   const generated=current?.source!=='manual'&&(current?.adaptiveSchedule||date>=nextStart&&current?.source==='rules');
   const raceDay=current?.intensity==='carrera'||current?.eventId||data.profile?.events.some(e=>e.confirmed&&(e.competitionDay||e.date)===date);
   if(undefinedPlan&&!raceDay)undefinedDays++;
-  const supported=['run','swim','bike','gym'].includes(current?.type);
+  const supported=['run','swim','bike','gym','brick'].includes(current?.type);
   if(includeNext&&recent.length&&!raceDay&&(undefinedPlan||generated&&(supported||current.type==='rest'))){
-   const candidate={...adaptiveSession(data,date,recent,recoveryNeeded,previous,supported&&generated?current.type:undefined),adaptiveSchedule:true};
+   let candidate={...adaptiveSession(data,date,recent,recoveryNeeded,previous,supported&&generated&&date<'2027-01-04'?current.type:undefined),adaptiveSchedule:true};
+   if(date>='2027-01-04'&&weeklyCeiling>0&&candidate.type==='run'){
+    const daysInWeek=weekDates(date);
+    const reserved=daysInWeek.reduce((sum,day)=>{
+     if(day===date)return sum;
+     const report=reportFor(data,day);
+     if(report)return sum+(report.type==='run'&&report.status!=='skipped'?report.distance||0:0);
+     const planned=changes[day]||data.plans[day];
+     if(planned?.type!=='run')return sum;
+     if(day>date&&planned.adaptiveSchedule)return sum;
+     return sum+(planned.distanceKm||0);
+    },0);
+    const remaining=Math.floor((weeklyCeiling-reserved)*10)/10;
+    if(remaining<1)candidate={...recovery,adaptiveSchedule:true,details:'Recuperación. El kilometraje previsto ya alcanza la referencia reciente.'};
+    else if(candidate.distanceKm>remaining)candidate={...candidate,title:'Rodaje suave · carga contenida',intensity:'suave',distanceKm:remaining,maxDistanceKm:null,
+     details:'Calienta suave. Completa '+remaining+' km a esfuerzo conversacional y termina fácil. Se limita la distancia según el volumen reciente.'};
+   }
    plan=candidate;
    if(!sameSession(current,candidate))changes[date]=candidate;
   }

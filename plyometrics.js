@@ -1,8 +1,8 @@
 const drill=(name,reps,details)=>({name,sets:2,reps,unit:'contactos',weight:null,warmup:'',note:details});
 export const plyometricExercises=[
  drill('Pogo jumps',10,'Busca contactos breves con el suelo y elasticidad de tobillo. Salta bajo, con rodillas suaves. Evita hundirte en cada apoyo.'),
- drill('Saltos desde sentadilla',5,'Practica la extensión de cadera y rodillas. Aterriza suave y estabiliza antes de repetir. Evita juntar las rodillas al caer.'),
- drill('Saltos laterales sobre línea',5,'Entrena el control lateral con saltos cortos a ambos lados de la línea. Mantén el tronco estable. Evita aumentar la amplitud a costa del control.'),
+ drill('Saltos verticales controlados',5,'Practica la extensión de cadera y rodillas. Aterriza suave y estabiliza antes de repetir. Evita juntar las rodillas al caer.'),
+ drill('Saltos laterales con ambos pies',8,'Entrena el control lateral con saltos cortos a ambos lados de la línea. Mantén el tronco estable. Evita aumentar la amplitud a costa del control.'),
 ];
 export function plyometricProgression(report){
  const exercises=report?.exercises||[];

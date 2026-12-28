@@ -1,3 +1,77 @@
+const exerciseMuscles={
+ "Jalón al pecho": [
+  "Espalda",
+  "Bíceps"
+ ],
+ "Press vertical convergente": [
+  "Pecho",
+  "Tríceps y hombros"
+ ],
+ "Press de pecho convergente": [
+  "Pecho",
+  "Tríceps y hombros"
+ ],
+ "Remo en máquina": [
+  "Espalda",
+  "Bíceps y hombros"
+ ],
+ "Press de hombros en máquina": [
+  "Hombros",
+  "Tríceps"
+ ],
+ "Elevaciones laterales": [
+  "Hombros",
+  ""
+ ],
+ "Tríceps en polea": [
+  "Tríceps",
+  ""
+ ],
+ "Bíceps en polea": [
+  "Bíceps",
+  ""
+ ],
+ "Plancha": [
+  "Core",
+  "Estabilidad pélvica"
+ ],
+ "Dead bug": [
+  "Core",
+  "Estabilidad pélvica"
+ ],
+ "Press de piernas": [
+  "Cuádriceps y glúteos",
+  "Isquiotibiales"
+ ],
+ "Peso muerto rumano": [
+  "Isquiotibiales y glúteos",
+  "Core"
+ ],
+ "Elevaciones de pelvis": [
+  "Glúteos",
+  "Isquiotibiales"
+ ],
+ "Abducción de cadera en máquina": [
+  "Abductores",
+  "Estabilidad pélvica"
+ ],
+ "Step-ups": [
+  "Cuádriceps y glúteos",
+  "Estabilidad pélvica"
+ ],
+ "Elevaciones de sóleo sentado": [
+  "Sóleo",
+  "Gemelos"
+ ],
+ "Press inclinado convergente de placas": [
+  "Pecho",
+  "Tríceps y hombros"
+ ],
+ "Plancha lateral": [
+  "Core y estabilidad pélvica",
+  "Abductores"
+ ]
+};
 import {latestStrengthReferences} from './progression.js';
 import {triathlonDistances, estimateTriathlon, triathlonAssessment} from './season.js';
 import {phaseFor, hasConfirmedDate, reconcileCompetitionPlans} from './competition-calendar.js';
@@ -25,6 +99,7 @@ let evolutionFilters={days:'all',exercise:''};
 let today=localDate();let week=today,data,loadError='',editing=null;let account;
 try{const raw=localStorage.getItem(KEY);const original=raw?validateData(JSON.parse(raw)):initialData();data=validateData(upgradeData(original));if(raw&&JSON.stringify(data)!==raw){try{localStorage.setItem(KEY,JSON.stringify(data));}catch{loadError='La corrección se muestra, pero no pudo guardarse en este navegador. Descarga una copia para conservarla.';}}}catch{data=initialData();loadError='No se han podido leer los datos guardados. No se sobrescribirán hasta que restaures una copia o confirmes guardar un cambio.';}
 const labels={run:'Running',gym:'Gimnasio',rest:'Descanso',swim:'Natación',bike:'Ciclismo',climb:'Escalada',hike:'Senderismo',other:'Otra actividad',plyo:'Pliometría',brick:'Combinado'},icons={run:'↗',gym:'↔',rest:'☾',swim:'≈',bike:'↗',climb:'↑',hike:'↑',other:'●',plyo:'↑',brick:'⇄'},statuses={completed:'Completado',partial:'Parcial',skipped:'No realizado'};
+const reportStatusLabel=report=>report.status==='skipped'&&report.disposition==='cancelled'?'Cancelado':statuses[report.status];
 const fmt=(d,opts={day:'numeric',month:'long'})=>new Intl.DateTimeFormat('es-ES',opts).format(new Date(d+'T12:00:00Z'));
 function toast(msg){$('#toast').textContent=msg;$('#toast').classList.add('visible');setTimeout(()=>$('#toast').classList.remove('visible'),4500);}
 function save(next){next=continuePlanning(next,today).data;const payload=JSON.stringify(next);if(new Blob([payload]).size>4_800_000){toast('El historial supera el espacio de sincronización. Quita alguna foto del cambio y vuelve a guardar.');return false;}if(loadError&&!confirm('Los datos anteriores no se pudieron leer. ¿Guardar estos datos y sustituir la copia local?'))return false;try{localStorage.setItem(KEY,payload);data=next;loadError='';account?.changed();return true;}catch{toast('No se pudo guardar. Comprueba el espacio del navegador y descarga una copia.');return false;}}
@@ -41,7 +116,8 @@ function sessionCard(date){
  ${actual?`<p>${[actual.distance!=null?actual.distance+' km':'',actual.duration,actual.feeling].filter(Boolean).map(esc).join(' · ')}</p>`:`<p>${plan.distanceKm?`<strong class="distance-target">${plan.distanceKm}${plan.maxDistanceKm?'–'+plan.maxDistanceKm:''} km · ${esc(plan.intensity||'por definir')}</strong>`:''}${esc(plan.details)}</p>`}
  ${switched?`<small class="muted">Previsto · ${esc(plan.title)}</small>`:''}
  ${current&&data.checkIns?.[today]?`<small>${esc(checkInSummary(data.checkIns[today]))}</small>`:''}
- ${report?`<span class="status ${report.status}">${statuses[report.status]}</span>`:''}</div>
+ ${plan.rescheduledFrom?`<small class="muted">Reprogramado desde ${esc(fmt(plan.rescheduledFrom))}</small>`:''}
+ ${report?`<span class="status ${report.status}">${reportStatusLabel(report)}</span>`:''}</div>
  <div class="day-actions">
  <button class="primary register-training" data-action="report" data-date="${date}">${report?'Ver registro':'Registrar entrenamiento'}</button>
  <button class="text-btn" data-action="workout" data-date="${date}">${plan.type==='rest'?'Ver día':'Ver entrenamiento'}</button>
@@ -54,6 +130,11 @@ function weekStats(dates){
  const active=reports.filter(r=>r.status!=='skipped');
  const minutes=active.reduce((sum,r)=>sum+(seconds(r.duration)||0)/60,0);
  const estimated=active.filter(r=>r.rpe!=null&&seconds(r.duration)>0).reduce((sum,r)=>sum+seconds(r.duration)/60*r.rpe,0);
+ const loadBySport={};
+ for(const report of active){
+  const duration=seconds(report.duration);
+  if(duration>0&&report.rpe!=null)loadBySport[report.type]=(loadBySport[report.type]||0)+duration/60*report.rpe;
+ }
  const contacts=active.flatMap(r=>[...(r.exercises||[]),...(r.plyometricBlock||[])]).flatMap(e=>e.actualSets||[]).reduce((sum,set)=>sum+(set.contacts||0),0);
  const rows=['run','swim','bike'].map(type=>{
   const distance=active.flatMap(r=>r.type==='brick'?[...(r.segments||[])]:[r,...(r.segments||[])]).filter(r=>r.type===type).reduce((sum,r)=>sum+(r.distance||0),0);
@@ -62,9 +143,9 @@ function weekStats(dates){
  const done=reports.filter(r=>r.status==='completed').length;
  const planned=dates.filter(d=>planFor(data,d).type!=='rest').length;
  return `<div class="stats"><div><span>SESIONES COMPLETADAS</span><strong>${done}<small> / ${planned} previstas</small></strong></div>${rows}</div>
- <p class="muted">${Math.round(minutes)} min registrados · ${contacts} contactos de pliometría${estimated?` · Carga estimada ${Math.round(estimated)} u. (min × RPE, solo sesiones con ambos datos)`:''}</p>`;
+ <p class="muted">${Math.round(minutes)} min registrados · ${contacts} contactos de pliometría${estimated?` · Carga estimada ${Math.round(estimated)} u. (min × RPE, solo sesiones con ambos datos)`:''}</p>${Object.keys(loadBySport).length?`<p class="muted">Carga por deporte · ${Object.entries(loadBySport).map(([type,load])=>esc(labels[type])+' '+Math.round(load)).join(' · ')}</p>`:''}${muscleSummary(active)}`;
 }
-function history(){const reports=[...data.reports].sort((a,b)=>(b.date||'').localeCompare(a.date||''));return `<section class="history-list">${reports.map(r=>`<article class="history-card"><div class="history-icon ${r.type}">${icons[r.type]}</div><div class="history-info"><span class="eyebrow">${r.date?esc(fmt(r.date,{day:'numeric',month:'long',year:'numeric'})):'FECHA PENDIENTE'}</span><h3>${esc(r.title)}</h3>${r.origin==='manual_brief_2026_12_10'?'<small>Origen · historial aportado</small>':''}<p>${r.type!=='gym'?`${r.distance??'—'} km · ${esc(r.duration||'—')} · ${esc(r.pace||'—')} ${r.type==='swim'?'/100 m':'/km'} · ${r.heartRate??'—'} ppm`:`${r.exercises?.length||0} ejercicios · pesos y series registrados`}</p><p>${r.officialSeconds!=null?`Tiempo oficial · ${formatTime(r.officialSeconds)} · `:''}${r.stravaSeconds!=null?`Mejor esfuerzo Strava · ${formatTime(r.stravaSeconds)} · `:''}${(r.segments||[]).map(s=>esc(labels[s.type])+(s.distance!=null?' · '+esc(s.distance)+' km':'')).join(' · ')}</p><p>${esc(r.feeling||'Sin sensaciones registradas')}${r.rpe!=null?` · Esfuerzo ${r.rpe}/10`:''}</p></div><div class="history-actions"><span class="status ${r.status}">${statuses[r.status]}</span><button class="text-btn" data-action="report" data-id="${esc(r.id)}">Ver detalle ↗</button></div></article>`).join('')||'<p>Aún no hay entrenamientos registrados.</p>'}</section>`;}
+function history(){const reports=[...data.reports].sort((a,b)=>(b.date||'').localeCompare(a.date||''));return `<section class="history-list">${reports.map(r=>`<article class="history-card"><div class="history-icon ${r.type}">${icons[r.type]}</div><div class="history-info"><span class="eyebrow">${r.date?esc(fmt(r.date,{day:'numeric',month:'long',year:'numeric'})):'FECHA PENDIENTE'}</span><h3>${esc(r.title)}</h3>${r.origin==='manual_brief_2026_12_10'?'<small>Origen · historial aportado</small>':''}<p>${r.type!=='gym'?`${r.distance??'—'} km · ${esc(r.duration||'—')} · ${esc(r.pace||'—')} ${r.type==='swim'?'/100 m':'/km'} · ${r.heartRate??'—'} ppm`:`${r.exercises?.length||0} ejercicios · pesos y series registrados`}</p><p>${r.officialSeconds!=null?`Tiempo oficial · ${formatTime(r.officialSeconds)} · `:''}${r.stravaSeconds!=null?`Mejor esfuerzo Strava · ${formatTime(r.stravaSeconds)} · `:''}${(r.segments||[]).map(s=>esc(labels[s.type])+(s.distance!=null?' · '+esc(s.distance)+' km':'')).join(' · ')}</p><p>${esc(r.feeling||'Sin sensaciones registradas')}${r.rpe!=null?` · Esfuerzo ${r.rpe}/10`:''}</p></div><div class="history-actions"><span class="status ${r.status}">${reportStatusLabel(r)}</span><button class="text-btn" data-action="report" data-id="${esc(r.id)}">Ver detalle ↗</button></div></article>`).join('')||'<p>Aún no hay entrenamientos registrados.</p>'}</section>`;}
 function render(){
  if(location.hash==='#evolucion'){renderEvolution();return;}
  if(location.hash==='#perfil'){renderProfile();return;}
@@ -107,14 +188,16 @@ function openPlan(date){
  $('#session-form [name=type]').addEventListener('change',fields);fields();$('#editor').showModal();
 }
 function exerciseFields(exercises){return exercises.map((e,i)=>{
- if(e.unit==='contactos')return plyometricFields(e,i);const sets=e.actualSets||Array.from({length:e.sets},()=>({weight:null,reps:null,seconds:null}));return `<fieldset class="exercise"><legend><span>${String(i+1).padStart(2,'0')}</span> ${esc(e.name)}</legend><p>Referencia: ${e.sets} × ${e.distanceMeters!=null?`${e.distanceMeters} m`:e.unit==='segundos'?`${e.durationSeconds??'—'}${e.maxDurationSeconds?'–'+e.maxDurationSeconds:''} s`:`${e.reps??'—'}${e.maxReps?'–'+e.maxReps:''}`} ${e.weight!=null?`· ${e.weight}${e.maxWeight?'–'+e.maxWeight:''} kg ${esc(e.unit)}`:''}</p>${mediaMarkup(e.name)}${e.warmup?`<p>Calentamiento previsto: ${esc(e.warmup)}</p>`:''}${e.note?`<p class="exercise-note">${esc(e.note)}</p>`:''}${e.progressionReason?`<p class="exercise-note">${esc(e.progressionReason)}</p>`:''}${input(`rir-${i}`,'Repeticiones en reserva al terminar (0–10; opcional)',e.actualRir,'type="number" min="0" max="10" step="1"')}<label class="check-label"><input name="techniqueIssue-${i}" type="checkbox" ${e.techniqueIssue?'checked':''}> Técnica irregular</label><label class="check-label"><input name="pain-${i}" type="checkbox" ${e.pain?'checked':''}> Molestias en este ejercicio</label>${input(`warmup-${i}`,'Calentamiento realizado',e.actualWarmup??'','placeholder="Ej.: 1×12 · 20 kg, o no realizado"')}<div class="set-header"><span>Serie</span><span>${e.unit==='segundos'?'Duración (s)':`Peso (kg${e.unit==='por lado'?' / lado':e.unit==='por mano'?' / mano':''})`}</span><span>${e.unit==='segundos'?'':e.distanceMeters!=null?'Distancia (m)':'Repeticiones'}</span></div>${sets.map((s,j)=>`<div class="set-row"><span>${j+1}</span>${e.unit==='segundos'?`<input aria-label="${esc(e.name)} serie ${j+1} segundos" name="seconds-${i}-${j}" type="number" min="0" step="1" value="${s.seconds??''}"><span></span>`:`<input aria-label="${esc(e.name)} serie ${j+1} peso" name="weight-${i}-${j}" type="number" min="0" step="0.25" value="${s.weight??''}">${e.distanceMeters!=null?`<input aria-label="${esc(e.name)} serie ${j+1} distancia en metros" name="meters-${i}-${j}" type="number" min="0" step="1" value="${s.distanceMeters??''}">`:`<input aria-label="${esc(e.name)} serie ${j+1} repeticiones" name="reps-${i}-${j}" type="number" min="0" step="1" value="${s.reps??''}">`}`}</div>`).join('')}<button type="button" class="text-btn" data-action="add-set" data-index="${i}">＋ Añadir serie</button><button type="button" class="text-btn" data-action="remove-set" data-index="${i}" ${sets.length<2?'disabled':''}>Quitar última</button></fieldset>`;}).join('');}
+ if(e.unit==='contactos')return plyometricFields(e,i);const sets=e.actualSets||Array.from({length:e.sets},()=>({weight:null,reps:null,seconds:null}));return `<fieldset class="exercise"><legend><span>${String(i+1).padStart(2,'0')}</span> ${esc(e.name)}</legend><p>Referencia: ${e.sets} × ${e.distanceMeters!=null?`${e.distanceMeters} m`:e.unit==='segundos'?`${e.durationSeconds??'—'}${e.maxDurationSeconds?'–'+e.maxDurationSeconds:''} s`:`${e.reps??'—'}${e.maxReps?'–'+e.maxReps:''}`} ${e.weight!=null?`· ${e.weight}${e.maxWeight?'–'+e.maxWeight:''} kg ${esc(e.unit)}`:''}</p>${muscleDetails(e)}${mediaMarkup(e.name)}${e.warmup?`<p>Calentamiento previsto: ${esc(e.warmup)}</p>`:''}${e.note?`<p class="exercise-note">${esc(e.note)}</p>`:''}${e.progressionReason?`<p class="exercise-note">${esc(e.progressionReason)}</p>`:''}${input(`rir-${i}`,'Repeticiones en reserva al terminar (0–10; opcional)',e.actualRir,'type="number" min="0" max="10" step="1"')}<label class="check-label"><input name="techniqueIssue-${i}" type="checkbox" ${e.techniqueIssue?'checked':''}> Técnica irregular</label><label class="check-label"><input name="pain-${i}" type="checkbox" ${e.pain?'checked':''}> Molestias en este ejercicio</label>${input(`warmup-${i}`,'Calentamiento realizado',e.actualWarmup??'','placeholder="Ej.: 1×12 · 20 kg, o no realizado"')}<div class="set-header"><span>Serie</span><span>${e.unit==='segundos'?'Duración (s)':`Peso (kg${e.unit==='por lado'?' / lado':e.unit==='por mano'?' / mano':''})`}</span><span>${e.unit==='segundos'?'':e.distanceMeters!=null?'Distancia (m)':'Repeticiones'}</span></div>${sets.map((s,j)=>`<div class="set-row"><span>${j+1}</span>${e.unit==='segundos'?`<input aria-label="${esc(e.name)} serie ${j+1} segundos" name="seconds-${i}-${j}" type="number" min="0" step="1" value="${s.seconds??''}"><span></span>`:`<input aria-label="${esc(e.name)} serie ${j+1} peso" name="weight-${i}-${j}" type="number" min="0" step="0.25" value="${s.weight??''}">${e.distanceMeters!=null?`<input aria-label="${esc(e.name)} serie ${j+1} distancia en metros" name="meters-${i}-${j}" type="number" min="0" step="1" value="${s.distanceMeters??''}">`:`<input aria-label="${esc(e.name)} serie ${j+1} repeticiones" name="reps-${i}-${j}" type="number" min="0" step="1" value="${s.reps??''}">`}`}</div>`).join('')}<button type="button" class="text-btn" data-action="add-set" data-index="${i}">＋ Añadir serie</button><button type="button" class="text-btn" data-action="remove-set" data-index="${i}" ${sets.length<2?'disabled':''}>Quitar última</button>${e.unit==='contactos'?'':perSetDetails(e,i)}</fieldset>`;}).join('');}
 function openReport(date=today,id,forceNew=false){const existing=id?data.reports.find(r=>r.id===id):forceNew?null:reportFor(data,date),p=planFor(data,date);const r=existing?structuredClone(existing):{id:crypto.randomUUID(),date,type:p.type==='rest'?'run':p.type,title:p.type==='rest'?'Entrenamiento extra':p.title,status:'completed',sport:p.sport||(p.type==='gym'?'strength':'run'),isRace:p.intensity==='carrera'&&p.sport!=='hybrid',planned:structuredClone(p)};editing={mode:'report',report:r};renderReport();$('#editor').showModal();}
-function renderReport(){const r=editing.report;if(['gym','plyo'].includes(r.type)&&!r.exercises)r.exercises=(r.type==='plyo'?plyometricExercises:gymReference(data,r.date)).map(e=>({...e,actualWarmup:'',actualSets:Array.from({length:e.sets},()=>({weight:null,reps:null,seconds:null}))}));$('#form-content').innerHTML=`<div class="modal-head"><div><span class="eyebrow">TU CUADERNO</span><h2>Registrar entrenamiento</h2></div><button type="button" data-action="close" aria-label="Cerrar">×</button></div><div class="form-grid">${input('date','Fecha',r.date,'type="date" required')}<label>Disciplina<select name="type" id="report-type">${Object.keys(labels).filter(v=>v!=='rest').map(v=>`<option value="${v}" ${v===r.type?'selected':''}>${labels[v]}</option>`).join('')}</select></label></div>${input('title','Nombre',r.title,'required maxlength="120"')}<label>Resultado<select name="status">${Object.entries(statuses).map(([v,l])=>`<option value="${v}" ${v===r.status?'selected':''}>${l}</option>`).join('')}</select></label><div class="report-fields">${r.type==='run'?`<h3>Datos de la carrera</h3><p class="muted">Transcribe tu captura de Strava. Los campos son opcionales; todavía no hay lectura automática de imágenes.</p><div class="form-grid">${input('distance','Distancia (km)',r.distance,'type="number" min="0" step="0.01"')}${input('duration','Tiempo (mm:ss o hh:mm:ss)',r.duration,'placeholder="36:55" pattern="[0-9]+:[0-5][0-9](:[0-5][0-9])?"')}${input('pace','Ritmo medio (min/km)',r.pace,'placeholder="7:13" pattern="[0-9]+:[0-5][0-9]"')}${input('heartRate','FC media (ppm)',r.heartRate,'type="number" min="0" step="1"')}${input('cadence','Cadencia (pasos/min)',r.cadence,'type="number" min="0" step="1"')}${input('calories','Calorías (kcal)',r.calories,'type="number" min="0" step="1"')}${input('relativeEffort','Esfuerzo relativo de Strava',r.relativeEffort,'type="number" min="0" step="1"')}</div><label class="check-label"><input name="isRace" type="checkbox" ${r.isRace?'checked':''}> Carrera realizada (para estimaciones de marcas)</label><p class="muted">Solo running continuo: las pruebas híbridas como HYATLON no se usan para predecir marcas.</p><fieldset class="exercise"><legend>Tiempo en zonas del reloj · opcional</legend><p class="muted">Minutos medidos por Garmin u otro reloj, sin estimarlos desde la FC media. Si completas una zona, introduce las cinco (0 si corresponde).</p><div class="form-grid">${[0,1,2,3,4].map(i=>input('zone-'+i,'Zona '+(i+1)+' (min)',r.zoneMinutes?.[i],'type="number" min="0" step="any"')).join('')}</div></fieldset>${area('splits','Parciales por kilómetro',r.splits)}${photoFields(r)}${runningDetails(r)}`:(['gym','plyo'].includes(r.type))?`<h3>Series realizadas</h3><p class="muted">Las referencias corresponden al plan del día; si no lo hay, se usa tu último reporte anterior. Deja en blanco las series que no has hecho. Un 0 kg indica sin carga externa.</p><div class="rest-timer"><label>Descanso entre series (segundos)<input id="rest-seconds" type="number" min="5" max="600" value="60"></label><button type="button" class="secondary" data-action="rest-timer">Iniciar descanso</button> <output id="rest-countdown" aria-live="off"></output></div><div id="exercises">${exerciseFields(r.exercises)}</div>${r.type==='plyo'?`<p>${esc(plyometricProgression(r))}</p>`:''}`:`<div class="form-grid">${input('distance','Distancia (km)',r.distance,'type="number" min="0" step="any"')}${input('duration','Tiempo (mm:ss o hh:mm:ss)',r.duration)}${input('pace',r.type==='swim'?'Ritmo medio (min/100 m)':'Ritmo medio (min/km)',r.pace)}${input('heartRate','FC media (ppm)',r.heartRate,'type="number" min="0"')}${input('cadence','Cadencia',r.cadence,'type="number" min="0"')}${input('elevation','Desnivel (m)',r.elevation,'type="number" min="0"')}${input('power','Potencia (W)',r.power,'type="number" min="0"')}</div>${enduranceFields(r)}${r.type==='brick'?brickFields(r):''}`}</div>${['gym','run'].includes(r.type)?embeddedPlyo(r):''}<h3>Escucha al cuerpo</h3><p class="muted">Para ajustar las siguientes semanas, indica sensación general y esfuerzo. Los comentarios se conservan en tu historial, pero no se interpretan automáticamente.</p><div class="form-grid"><label>Sensación general<select name="feeling"><option value="">Sin indicar</option>${['Muy bien','Bien','Normal','Cansado','Molestias'].map(v=>`<option ${r.feeling===v?'selected':''}>${v}</option>`).join('')}</select></label>${input('rpe','Esfuerzo percibido (0–10)',r.rpe,'type="number" min="0" max="10" step="1"')}</div>${area('reason','Si cambió la sesión, ¿por qué?',r.reason)}${area('notes','Sensaciones, molestias y otros detalles',r.notes)}<div class="modal-footer">${data.reports.some(x=>x.id===r.id)?'<button type="button" class="danger text-btn" data-action="delete">Eliminar reporte</button>':''}<button type="button" class="secondary" data-action="close">Cancelar</button><button class="primary">Guardar reporte</button></div>`;$('#report-type').addEventListener('change',e=>{const type=e.target.value;readReport();
+function renderReport(){const r=editing.report;if(['gym','plyo'].includes(r.type)&&!r.exercises)r.exercises=(r.type==='plyo'?plyometricExercises:gymReference(data,r.date)).map(e=>({...e,actualWarmup:'',actualSets:Array.from({length:e.sets},()=>({weight:null,reps:null,seconds:null}))}));$('#form-content').innerHTML=`<div class="modal-head"><div><span class="eyebrow">TU CUADERNO</span><h2>Registrar entrenamiento</h2></div><button type="button" data-action="close" aria-label="Cerrar">×</button></div><div class="form-grid">${input('date','Fecha',r.date,'type="date" required')}<label>Disciplina<select name="type" id="report-type">${Object.keys(labels).filter(v=>v!=='rest').map(v=>`<option value="${v}" ${v===r.type?'selected':''}>${labels[v]}</option>`).join('')}</select></label></div>${input('title','Nombre',r.title,'required maxlength="120"')}<label>Resultado<select name="status">${Object.entries({...statuses,cancelled:'Cancelado'}).map(([v,l])=>`<option value="${v}" ${v===(r.disposition==='cancelled'?'cancelled':r.status)?'selected':''}>${l}</option>`).join('')}</select></label><div class="report-fields">${r.type==='run'?`<h3>Datos de la carrera</h3><p class="muted">Transcribe tu captura de Strava. Los campos son opcionales; todavía no hay lectura automática de imágenes.</p><div class="form-grid">${input('distance','Distancia (km)',r.distance,'type="number" min="0" step="0.01"')}${input('duration','Tiempo (mm:ss o hh:mm:ss)',r.duration,'placeholder="36:55" pattern="[0-9]+:[0-5][0-9](:[0-5][0-9])?"')}${input('pace','Ritmo medio (min/km)',r.pace,'placeholder="7:13" pattern="[0-9]+:[0-5][0-9]"')}${input('heartRate','FC media (ppm)',r.heartRate,'type="number" min="0" step="1"')}${input('cadence','Cadencia (pasos/min)',r.cadence,'type="number" min="0" step="1"')}${input('calories','Calorías (kcal)',r.calories,'type="number" min="0" step="1"')}${input('relativeEffort','Esfuerzo relativo de Strava',r.relativeEffort,'type="number" min="0" step="1"')}</div><label class="check-label"><input name="isRace" type="checkbox" ${r.isRace?'checked':''}> Carrera realizada (para estimaciones de marcas)</label><p class="muted">Solo running continuo: las pruebas híbridas como HYATLON no se usan para predecir marcas.</p><fieldset class="exercise"><legend>Tiempo en zonas del reloj · opcional</legend><p class="muted">Minutos medidos por Garmin u otro reloj, sin estimarlos desde la FC media. Si completas una zona, introduce las cinco (0 si corresponde).</p><div class="form-grid">${[0,1,2,3,4].map(i=>input('zone-'+i,'Zona '+(i+1)+' (min)',r.zoneMinutes?.[i],'type="number" min="0" step="any"')).join('')}</div></fieldset>${area('splits','Parciales por kilómetro',r.splits)}${photoFields(r)}${runningDetails(r)}${input('shoes','Zapatillas',r.shoes,'maxlength="100"')}`:(['gym','plyo'].includes(r.type))?`<h3>Series realizadas</h3><p class="muted">Las referencias corresponden al plan del día; si no lo hay, se usa tu último reporte anterior. Deja en blanco las series que no has hecho. Un 0 kg indica sin carga externa.</p><div class="rest-timer"><label>Descanso entre series (segundos)<input id="rest-seconds" type="number" min="5" max="600" value="60"></label><button type="button" class="secondary" data-action="rest-timer">Iniciar descanso</button> <output id="rest-countdown" aria-live="off"></output></div><div id="exercises">${exerciseFields(r.exercises)}</div>${r.type==='plyo'?`<p>${esc(plyometricProgression(r))}</p>`:''}`:`<div class="form-grid">${input('distance','Distancia (km)',r.distance,'type="number" min="0" step="any"')}${input('duration','Tiempo (mm:ss o hh:mm:ss)',r.duration)}${input('pace',r.type==='swim'?'Ritmo medio (min/100 m)':'Ritmo medio (min/km)',r.pace)}${input('heartRate','FC media (ppm)',r.heartRate,'type="number" min="0"')}${input('cadence','Cadencia',r.cadence,'type="number" min="0"')}${input('elevation','Desnivel (m)',r.elevation,'type="number" min="0"')}${input('power','Potencia (W)',r.power,'type="number" min="0"')}</div>${enduranceFields(r)}${r.type==='brick'?brickFields(r):''}`}</div>${['gym','run'].includes(r.type)?embeddedPlyo(r):''}<h3>Escucha al cuerpo</h3><p class="muted">Para ajustar las siguientes semanas, indica sensación general y esfuerzo. Los comentarios se conservan en tu historial, pero no se interpretan automáticamente.</p><div class="form-grid"><label>Sensación general<select name="feeling"><option value="">Sin indicar</option>${['Muy bien','Bien','Normal','Cansado','Molestias'].map(v=>`<option ${r.feeling===v?'selected':''}>${v}</option>`).join('')}</select></label>${input('rpe','Esfuerzo percibido (0–10)',r.rpe,'type="number" min="0" max="10" step="1"')}</div>${area('reason','Si cambió la sesión, ¿por qué?',r.reason)}${area('notes','Sensaciones, molestias y otros detalles',r.notes)}<div class="modal-footer">${data.reports.some(x=>x.id===r.id)?'<button type="button" class="danger text-btn" data-action="delete">Eliminar reporte</button>':''}<button type="button" class="secondary" data-action="close">Cancelar</button><button class="primary">Guardar reporte</button></div>`;$('#report-type').addEventListener('change',e=>{const type=e.target.value;readReport();
  const report=editing.report;
  if(report.title===report.planned?.title||report.title===labels[report.type])report.title=labels[type];
  if(type==='plyo'||report.type==='plyo')delete report.exercises;
  editing.report.type=type;editing.report.sport=type==='gym'?'strength':type;editing.report.isRace=false;renderReport();});}
-function readReport(){const r=editing.report,f=new FormData($('#session-form'));for(const key of ['date','title','status','feeling','reason','notes'])r[key]=f.get(key)||'';const num=key=>f.get(key)==null||f.get(key)===''?null:Number(f.get(key));r.rpe=num('rpe');
+function readReport(){const r=editing.report,f=new FormData($('#session-form'));for(const key of ['date','title','status','feeling','reason','notes'])r[key]=f.get(key)||'';
+ if(r.status==='cancelled'){r.status='skipped';r.disposition='cancelled';}
+ else delete r.disposition;const num=key=>f.get(key)==null||f.get(key)===''?null:Number(f.get(key));r.rpe=num('rpe');
  if(['gym','run'].includes(r.type)){
   const name=f.get('plyoName')?.trim(),contacts=num('plyoContacts');
   if(name&&contacts!=null)r.plyometricBlock=[{name,actualSets:[{contacts}],technique:f.get('plyoTechnique'),painDuring:f.get('plyoPain')}];
@@ -122,6 +205,7 @@ function readReport(){const r=editing.report,f=new FormData($('#session-form'));
  }
  if(r.type==='run'){r.isRace=f.has('isRace');const zones=[0,1,2,3,4].map(i=>num('zone-'+i));r.zoneMinutes=zones.every(n=>n==null)?null:zones;for(const k of ['distance','heartRate','cadence','calories','relativeEffort'])r[k]=num(k);for(const k of ['duration','pace','splits'])r[k]=f.get(k)||'';
  for(const key of ['maxCadence','strideLength','elevation','maxHeartRate'])r[key]=num(key);
+ r.shoes=f.get('shoes')||'';
  r.officialSeconds=seconds(f.get('officialTime'));
  r.stravaSeconds=seconds(f.get('stravaTime'));
  const bikeDistance=num('bikeDistance'),bikeTime=f.get('bikeDuration');
@@ -135,7 +219,9 @@ function readReport(){const r=editing.report,f=new FormData($('#session-form'));
   for(const key of ['technique','painDuring','painNextDay','exerciseFeeling'])e[key]=f.get(key+'-'+i)||'';
   e.restSeconds=num('rest-'+i);e.difficulty=num('difficulty-'+i);
  }
- e.actualSets=e.actualSets.map((s,j)=>({weight:num(`weight-${i}-${j}`),reps:num(`reps-${i}-${j}`),seconds:num(`seconds-${i}-${j}`),distanceMeters:num(`meters-${i}-${j}`),contacts:num(`contacts-${i}-${j}`)}));});}else{for(const k of ['distance','heartRate','cadence','elevation','power'])r[k]=num(k);for(const k of ['duration','pace'])r[k]=f.get(k)||'';if(['swim','bike'].includes(r.type)){
+ e.actualSets=e.actualSets.map((s,j)=>({weight:num(`weight-${i}-${j}`),reps:num(`reps-${i}-${j}`),seconds:num(`seconds-${i}-${j}`),distanceMeters:num(`meters-${i}-${j}`),contacts:num(`contacts-${i}-${j}`),...(r.type==='gym'?{
+  kind:f.get(`set-kind-${i}-${j}`)||'effective',weightUnit:f.get(`set-unit-${i}-${j}`)||'',plannedWeight:num(`set-planned-weight-${i}-${j}`),plannedReps:num(`set-planned-reps-${i}-${j}`),rir:num(`set-rir-${i}-${j}`),restSeconds:num(`set-rest-${i}-${j}`),technique:f.get(`set-technique-${i}-${j}`)||'',pain:f.get(`set-pain-${i}-${j}`)||'',feeling:f.get(`set-feeling-${i}-${j}`)||'',
+ }: {})}));});}else{for(const k of ['distance','heartRate','cadence','elevation','power'])r[k]=num(k);for(const k of ['duration','pace'])r[k]=f.get(k)||'';if(['swim','bike'].includes(r.type)){
  for(const [key] of enduranceNumbers[r.type])r[key]=num(key);
  for(const [key] of enduranceText[r.type])r[key]=f.get(key)||'';
  r.environment=f.get('environment')||'';
@@ -146,7 +232,7 @@ if(r.type==='brick'){
  r.brickFeeling=f.get('brickFeeling')||'';
  r.fuel=f.get('fuel')||'';
 }}return r;}
-$('#session-form').addEventListener('submit',e=>{e.preventDefault();const next=structuredClone(data);if(editing.mode==='check-in'){saveCheckIn(e);return;}if(editing.mode==='adaptive'||editing.mode==='week-review'){adjustmentSubmit(e);return;}if(editing.mode==='training-import'){applyTrainingImport();return;}if(editing.photoBusy)return;if(editing.mode==='plan'){const f=new FormData(e.target);const p={...editing.plan,type:f.get('type'),title:f.get('title').trim(),details:f.get('details').trim(),source:'manual'};const n=key=>f.get(key)==null||f.get(key)===''?null:Number(f.get(key));if(!p.title)return;p.durationMinutes=n('durationMinutes');p.priority=n('priority');if(p.type==='run'){p.distanceKm=n('distanceKm');p.maxDistanceKm=n('maxDistanceKm');p.intensity=f.get('intensity');}if(p.type==='plyo')p.exercises=editing.plan.exercises;
+$('#session-form').addEventListener('submit',e=>{e.preventDefault();const next=structuredClone(data);if(editing.mode==='check-in'){saveCheckIn(e);return;}if(editing.mode==='adaptive'||editing.mode==='week-review'){adjustmentSubmit(e);return;}if(editing.mode==='training-import'){applyTrainingImport();return;}if(editing.mode==='paste-import'){try{previewImport(JSON.parse(new FormData(e.target).get('training-json')));}catch(error){toast(error.message);}return;}if(editing.photoBusy)return;if(editing.mode==='plan'){const f=new FormData(e.target);const p={...editing.plan,type:f.get('type'),title:f.get('title').trim(),details:f.get('details').trim(),source:'manual'};const n=key=>f.get(key)==null||f.get(key)===''?null:Number(f.get(key));if(!p.title)return;p.durationMinutes=n('durationMinutes');p.priority=n('priority');if(p.type==='run'){p.distanceKm=n('distanceKm');p.maxDistanceKm=n('maxDistanceKm');p.intensity=f.get('intensity');}if(p.type==='plyo')p.exercises=editing.plan.exercises;
  if(p.type==='gym')p.exercises=editing.plan.exercises.map((e,i)=>({...e,sets:n('plan-sets-'+i),reps:n('plan-reps-'+i),maxReps:n('plan-maxreps-'+i),weight:n('plan-weight-'+i),maxWeight:n('plan-maxweight-'+i),durationSeconds:n('plan-seconds-'+i),maxDurationSeconds:n('plan-maxseconds-'+i),incrementKg:n('plan-increment-'+i),warmup:f.get('plan-warmup-'+i),note:f.get('plan-note-'+i)}));next.plans[editing.date]=p;}else{const r=readReport();if(!r.title.trim()){toast('Escribe un nombre para la sesión.');return;}const conflict=next.reports.find(x=>x.date===r.date&&x.id!==r.id);if(conflict){toast('Ya hay un reporte para ese día. Edítalo o elige otra fecha.');return;}next.reports=next.reports.filter(x=>x.id!==r.id);next.reports.push(r);}
  let automaticChanges=0;
  try{
@@ -164,7 +250,7 @@ $('#session-form').addEventListener('submit',e=>{e.preventDefault();const next=s
  const proposal=reviewRemainingWeek(data,today,changed);
  if(Object.keys(proposal.changes).length)openWeekReview(proposal);
 }});
-document.addEventListener('click',async e=>{const b=e.target.closest('[data-action]');if(!b)return;const a=b.dataset.action;if(a==='remove-split-photo'){readReport();editing.report.splitPhotos.splice(Number(b.dataset.index),1);renderReport();}if(a==='rest-timer')startRestTimer(b);if(a==='review-week')openWeekReview(reviewRemainingWeek(data,today,week));if(a==='interpret-training')interpretMessage();if(a==='calendar-week'||a==='calendar-month'){calendarMode=a.slice(9);render();}if(a==='month-week'){week=b.dataset.date;calendarMode='week';render();}if(a==='check-in')openCheckIn();if(a==='adjust')openAdjustment(b.dataset.date);if(a==='plan-archive')showPlanArchive();if(a==='approve-stored-week'){const start=weekDates(week)[0],draft=data.drafts?.[start];if(draft){const next=structuredClone(data);for(const [date,p] of Object.entries(draft.plans))if(!next.plans[date]||next.plans[date].source==='draft')next.plans[date]={...(next.plans[date]?.type===p.type?next.plans[date]:{}),...p,source:'agreed'};delete next.drafts[start];try{validateData(next);if(save(upgradeData(next))){render();toast('Propuesta aprobada.');}}catch(e){toast(e.message);}}}if(a==='refresh-week'){const start=weekDates(week)[0],proposal=suggestWeek(data,start);if(Object.keys(proposal.plans).length===7){const next=structuredClone(data);next.drafts={...(next.drafts||{}),[start]:proposal};if(save(next))render();}else toast(proposal.reason);}if(a==='close')$('#editor').close();if(a==='approve-week'){const next=structuredClone(data);weekDates(week).forEach(d=>{if(next.plans[d]?.source==='draft')next.plans[d].source='agreed';});if(next.drafts)delete next.drafts[weekDates(week)[0]];if(save(next)){render();toast('Semana aprobada. Completa el detalle del viernes antes de automatizar la siguiente.');}}if(a==='workout')openWorkout(b.dataset.date);if(a==='generate'){const result=prepareNextWeek(data,week);if(result.generated&&save(result.data)){render();toast('La próxima semana está preparada para revisar.');}else toast(result.reason);}if(a==='plan')openPlan(b.dataset.date);if(a==='report')openReport(b.dataset.date||today,b.dataset.id);if(a==='new')openReport(today,undefined,true);if(['prev','next','current'].includes(a)){week=a==='current'?today:isMonthView()?shiftMonth(week,a==='prev'?-1:1):addDays(week,a==='prev'?-7:7);render();}if(a==='add-set'||a==='remove-set'){readReport();const ex=editing.report.exercises[Number(b.dataset.index)];if(a==='add-set')ex.actualSets.push({weight:null,reps:null,seconds:null});else if(ex.actualSets.length>1)ex.actualSets.pop();$('#exercises').innerHTML=exerciseFields(editing.report.exercises);}if(a==='delete'&&confirm('¿Eliminar este reporte? El plan se conservará.')){const next=structuredClone(data);next.reports=next.reports.filter(r=>r.id!==editing.report.id);if(save(next)){$('#editor').close();render();toast('Reporte eliminado.');const proposal=reviewRemainingWeek(data,today);if(Object.keys(proposal.changes).length)openWeekReview(proposal);}}if(a==='summary'){const dates=weekDates(week);const text=['Resumen semanal · '+dates[0]+' a '+dates[6],...dates.map(date=>{const p=planFor(data,date),r=reportFor(data,date);return `${date} · Plan: ${p.title} (${labels[p.type]}). ${r?`${statuses[r.status]} · ${labels[r.type]} · ${r.title}. ${r.type!=='gym'?`${r.distance??'—'} km, ${r.duration||'—'}, ${r.pace||'—'}/km, FC ${r.heartRate??'—'}. `:(r.exercises||[]).map(e=>`${e.name}: ${e.actualSets.map(s=>e.unit==='segundos'?`${s.seconds??'—'} s`:`${s.weight??'—'} kg ${e.unit} × ${s.reps??'—'}`).join(' / ')}; calentamiento: ${e.actualWarmup||'sin registrar'}`).join('; ')+'. '}${r.feeling||'Sin sensaciones'}, esfuerzo ${r.rpe??'—'}/10. ${r.reason||''} ${r.notes||''}`:'Sin reporte.'}`;})].join('\n\n');try{await navigator.clipboard.writeText(text);toast('Resumen copiado. Ya puedes compartirlo para planificar.');}catch{download(text,'ritmo-resumen-'+dates[0]+'.txt','text/plain');}}});
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-action]');if(!b)return;const a=b.dataset.action;if(a==='paste-import')openPasteImport();if(a==='remove-split-photo'){readReport();editing.report.splitPhotos.splice(Number(b.dataset.index),1);renderReport();}if(a==='rest-timer')startRestTimer(b);if(a==='review-week')openWeekReview(reviewRemainingWeek(data,today,week));if(a==='interpret-training')interpretMessage();if(a==='calendar-week'||a==='calendar-month'){calendarMode=a.slice(9);render();}if(a==='month-week'){week=b.dataset.date;calendarMode='week';render();}if(a==='check-in')openCheckIn();if(a==='adjust')openAdjustment(b.dataset.date);if(a==='plan-archive')showPlanArchive();if(a==='approve-stored-week'){const start=weekDates(week)[0],draft=data.drafts?.[start];if(draft){const next=structuredClone(data);for(const [date,p] of Object.entries(draft.plans))if(!next.plans[date]||next.plans[date].source==='draft')next.plans[date]={...(next.plans[date]?.type===p.type?next.plans[date]:{}),...p,source:'agreed'};delete next.drafts[start];try{validateData(next);if(save(upgradeData(next))){render();toast('Propuesta aprobada.');}}catch(e){toast(e.message);}}}if(a==='refresh-week'){const start=weekDates(week)[0],proposal=suggestWeek(data,start);if(Object.keys(proposal.plans).length===7){const next=structuredClone(data);next.drafts={...(next.drafts||{}),[start]:proposal};if(save(next))render();}else toast(proposal.reason);}if(a==='close')$('#editor').close();if(a==='approve-week'){const next=structuredClone(data);weekDates(week).forEach(d=>{if(next.plans[d]?.source==='draft')next.plans[d].source='agreed';});if(next.drafts)delete next.drafts[weekDates(week)[0]];if(save(next)){render();toast('Semana aprobada. Completa el detalle del viernes antes de automatizar la siguiente.');}}if(a==='workout')openWorkout(b.dataset.date);if(a==='generate'){const result=prepareNextWeek(data,week);if(result.generated&&save(result.data)){render();toast('La próxima semana está preparada para revisar.');}else toast(result.reason);}if(a==='plan')openPlan(b.dataset.date);if(a==='report')openReport(b.dataset.date||today,b.dataset.id);if(a==='new')openReport(today,undefined,true);if(['prev','next','current'].includes(a)){week=a==='current'?today:isMonthView()?shiftMonth(week,a==='prev'?-1:1):addDays(week,a==='prev'?-7:7);render();}if(a==='add-set'||a==='remove-set'){readReport();const ex=editing.report.exercises[Number(b.dataset.index)];if(a==='add-set')ex.actualSets.push({weight:null,reps:null,seconds:null});else if(ex.actualSets.length>1)ex.actualSets.pop();$('#exercises').innerHTML=exerciseFields(editing.report.exercises);}if(a==='delete'&&confirm('¿Eliminar este reporte? El plan se conservará.')){const next=structuredClone(data);next.reports=next.reports.filter(r=>r.id!==editing.report.id);if(save(next)){$('#editor').close();render();toast('Reporte eliminado.');const proposal=reviewRemainingWeek(data,today);if(Object.keys(proposal.changes).length)openWeekReview(proposal);}}if(a==='summary'){const dates=weekDates(week);const text=['Resumen semanal · '+dates[0]+' a '+dates[6],...dates.map(date=>{const p=planFor(data,date),r=reportFor(data,date);return `${date} · Plan: ${p.title} (${labels[p.type]}). ${r?`${reportStatusLabel(r)} · ${labels[r.type]} · ${r.title}. ${r.type!=='gym'?`${r.distance??'—'} km, ${r.duration||'—'}, ${r.pace||'—'}/km, FC ${r.heartRate??'—'}. `:(r.exercises||[]).map(e=>`${e.name}: ${e.actualSets.map(s=>e.unit==='segundos'?`${s.seconds??'—'} s`:`${s.weight??'—'} kg ${e.unit} × ${s.reps??'—'}`).join(' / ')}; calentamiento: ${e.actualWarmup||'sin registrar'}`).join('; ')+'. '}${r.feeling||'Sin sensaciones'}, esfuerzo ${r.rpe??'—'}/10. ${r.reason||''} ${r.notes||''}`:'Sin reporte.'}`;})].join('\n\n');try{await navigator.clipboard.writeText(text);toast('Resumen copiado. Ya puedes compartirlo para planificar.');}catch{download(text,'ritmo-resumen-'+dates[0]+'.txt','text/plain');}}});
 function download(text,name,type){const url=URL.createObjectURL(new Blob([text],{type}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 $('#export').onclick=()=>download(JSON.stringify(data,null,2),'ritmo-copia-'+today+'.json','application/json');
 $('#import').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{if(file.size>5_000_000)throw Error('La copia supera el límite de 5 MB.');const next=validateData(upgradeData(validateData(JSON.parse(await file.text()))));if(confirm('Restaurar esta copia sustituirá todos los datos de este navegador. ¿Continuar?')&&save(next)){render();toast('Copia restaurada.');}}catch(err){toast('No se ha restaurado: '+err.message);}finally{e.target.value='';}};
@@ -183,8 +269,8 @@ account=setupAccount({
 
 function openWorkout(date){
  const p=planFor(data,date);editing={mode:'workout',date};
- const exercises=p.type==='gym'?(p.exercises||gymReference(data,date)):p.type==='plyo'?(p.exercises||plyometricExercises):[];
- $('#form-content').innerHTML=`<div class="modal-head"><div><span class="eyebrow">${esc(fmt(date,{weekday:'long',day:'numeric',month:'long'}))}</span><h2>${esc(p.title)}</h2></div><button type="button" data-action="close" aria-label="Cerrar">×</button></div>${p.durationMinutes?`<p>Duración prevista · ${p.durationMinutes} min</p>`:''}${p.distanceKm?`<h3>${p.distanceKm}${p.maxDistanceKm?'–'+p.maxDistanceKm:''} km · ${esc(p.intensity||'')}</h3>`:''}<p class="workout-details">${esc(p.details)}</p>${p.rationale?`<div class="notice">${esc(p.rationale)}</div>`:''}${exercises.map((e,i)=>`<section class="workout-exercise"><span class="eyebrow">EJERCICIO ${i+1}</span><h3>${esc(e.name)}</h3><strong>${e.sets} × ${e.distanceMeters!=null?`${e.distanceMeters} m`:e.unit==='segundos'?`${e.durationSeconds??'—'}${e.maxDurationSeconds?'–'+e.maxDurationSeconds:''} s`:`${e.reps??'—'}${e.maxReps?'–'+e.maxReps:''} rep.`}${e.weight!=null?` · ${e.weight}${e.maxWeight?'–'+e.maxWeight:''} kg ${esc(e.unit)}`:''}</strong>${mediaMarkup(e.name)}${e.warmup?`<p>Calentamiento: ${esc(e.warmup)}</p>`:''}<p>${esc(e.note)}</p>${e.progressionReason?`<p class="notice">${esc(e.progressionReason)}</p>`:''}</section>`).join('')}<div class="modal-footer"><button type="button" class="secondary" data-action="plan" data-date="${date}">Editar plan</button><button type="button" class="primary" data-action="report" data-date="${date}">Registrar sesión</button></div>`;
+ const exercises=p.type==='gym'?gymReference(data,date):p.type==='plyo'?(p.exercises||plyometricExercises):[];
+ $('#form-content').innerHTML=`<div class="modal-head"><div><span class="eyebrow">${esc(fmt(date,{weekday:'long',day:'numeric',month:'long'}))}</span><h2>${esc(p.title)}</h2></div><button type="button" data-action="close" aria-label="Cerrar">×</button></div>${p.durationMinutes?`<p>Duración prevista · ${p.durationMinutes} min</p>`:''}${p.distanceKm?`<h3>${p.distanceKm}${p.maxDistanceKm?'–'+p.maxDistanceKm:''} km · ${esc(p.intensity||'')}</h3>`:''}<p class="workout-details">${esc(p.details)}</p>${p.rationale?`<div class="notice">${esc(p.rationale)}</div>`:''}${exercises.map((e,i)=>`<section class="workout-exercise"><span class="eyebrow">EJERCICIO ${i+1}</span><h3>${esc(e.name)}</h3><strong>${e.sets} × ${e.distanceMeters!=null?`${e.distanceMeters} m`:e.unit==='segundos'?`${e.durationSeconds??'—'}${e.maxDurationSeconds?'–'+e.maxDurationSeconds:''} s`:`${e.reps??'—'}${e.maxReps?'–'+e.maxReps:''} rep.`}${e.weight!=null?` · ${e.weight}${e.maxWeight?'–'+e.maxWeight:''} kg ${esc(e.unit)}`:''}</strong>${muscleDetails(e)}${mediaMarkup(e.name)}${e.warmup?`<p>Calentamiento: ${esc(e.warmup)}</p>`:''}<p>${esc(e.note)}</p>${e.progressionReason?`<p class="notice">${esc(e.progressionReason)}</p>`:''}</section>`).join('')}<div class="modal-footer"><button type="button" class="secondary" data-action="plan" data-date="${date}">Editar plan</button><button type="button" class="primary" data-action="report" data-date="${date}">Registrar sesión</button></div>`;
  $('#editor').showModal();
 }
 function renderProfile(){
@@ -210,10 +296,10 @@ function renderProfile(){
  ${past.length?`<details class="exercise"><summary>Competiciones pasadas y canceladas</summary><ul>${[...past].sort((a,b)=>chronological(b,a)).map(e=>`<li>${esc(competitionDateLabel(e))} · ${esc(e.name)}</li>`).join('')}</ul></details>`:''}
  <details class="exercise"><summary>Preferencias de planificación</summary>
  <label class="check-label"><input type="checkbox" name="automaticPlanning" ${p.automaticPlanning?'checked':''}> Preparar automáticamente la siguiente semana al completar los reportes</label>
- ${profileDetails(p)}${goalsFields(p.goals)}${availabilityFields(p.availability)}</details>
+ ${profileDetails(p)}${goalsFields(p.goals)}${availabilityFields(p.availability)}${temporaryFields(p)}</details>
  <div class="modal-footer"><button class="primary">Guardar objetivo y preferencias</button></div></form>`;
  $('#add-event').onclick=()=>{const i=$('#profile-events').children.length;$('#profile-events').insertAdjacentHTML('beforeend',eventFields({date:'',name:'',distanceKm:null,confirmed:false},i));};
- $('#profile-form').onsubmit=event=>{event.preventDefault();const f=new FormData(event.target),next=structuredClone(data);const events=[...past];for(let i=0;i<$('#profile-events').children.length;i++){if(f.has('remove-'+i))continue;events.push(readEvent(f,i,upcoming[i]));}next.profile={...next.profile,automaticPlanning:f.has('automaticPlanning'),availability:readAvailability(f),goals:readGoals(f),events};try{validateData(next);reconcileCompetitionPlans(next,p.events,today);validateData(next);if(save(next)){render();toast('Objetivo actualizado.');const proposal=reviewRemainingWeek(data,today);if(Object.keys(proposal.changes).length)openWeekReview(proposal);}}catch(e){toast(e.message);}};
+ $('#profile-form').onsubmit=event=>{event.preventDefault();const f=new FormData(event.target),next=structuredClone(data);const events=[...past];for(let i=0;i<$('#profile-events').children.length;i++){if(f.has('remove-'+i))continue;events.push(readEvent(f,i,upcoming[i]));}next.profile={...next.profile,automaticPlanning:f.has('automaticPlanning'),availability:readAvailability(f),temporaryAvailability:readTemporary(f),bikeAvailableFrom:f.get('bike-available')||null,goals:readGoals(f),events};try{validateData(next);reconcileCompetitionPlans(next,p.events,today);validateData(next);if(save(next)){render();toast('Objetivo actualizado.');const proposal=reviewRemainingWeek(data,today);if(Object.keys(proposal.changes).length)openWeekReview(proposal);}}catch(e){toast(e.message);}};
 }
 function competitionDateLabel(event){
  if(!event.date||['postponed','date_pending'].includes(event.status))return 'Pendiente de nueva fecha';
@@ -264,6 +350,32 @@ function availabilityFields(availability){
   ${input('commitment-'+index,'Compromisos',slot.commitment,'maxlength="120"')}
   </div>${[['rest','Descanso preferente',slot.rest??[1,3].includes(index)],['gym','Sin acceso a gimnasio',slot.gym===false],['pool','Sin acceso a piscina',slot.pool===false],['outside','Sin acceso al aire libre',slot.outside===false],['double','Admite dos disciplinas',slot.double===true]].map(([key,title,checked])=>`<label class="check-label"><input type="checkbox" name="${key}-${index}" ${checked?'checked':''}> ${title}</label>`).join('')}</fieldset>`;
  }).join('')}</details>`;
+}
+function temporaryFields(profile){
+ const period=profile.temporaryAvailability||{};
+ const days=['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
+ return `<details class="exercise"><summary>Disponibilidad temporal y bicicleta</summary><div class="form-grid">
+ ${input("period-from","Desde",period.from,'type="date"')}
+ ${input("period-through","Hasta, inclusive",period.through,'type="date"')}
+ ${input("bike-available","Fecha confirmada de disponibilidad de bicicleta",profile.bikeAvailableFrom,'type="date"')}
+ </div>${days.map((day,i)=>{
+ const slot=period.days?.[i]||{};
+ return `<fieldset class="exercise"><legend>${day}</legend><div class="form-grid">
+ ${selectField("period-rest-"+i,"Disponibilidad",{"":"Habitual",available:"Disponible",rest:"Descanso"},slot.rest==null?"":slot.rest?"rest":"available")}
+ ${input("period-start-"+i,"Desde las",slot.start,'type="time"')}${input("period-end-"+i,"Hasta las",slot.end,'type="time"')}
+ </div></fieldset>`;
+ }).join("")}</details>`;
+}
+function readTemporary(form){
+ const from=form.get("period-from"),through=form.get("period-through");
+ if(!from&&!through)return null;
+ const days={};
+ for(let i=0;i<7;i++){
+  const status=form.get("period-rest-"+i),start=form.get("period-start-"+i),end=form.get("period-end-"+i);
+  if(!status&&!start&&!end)continue;
+  days[i]={...(status?{rest:status==="rest"}:{}),...(start?{start}:{}),...(end?{end}:{})};
+ }
+ return {from,through,days};
 }
 function readAvailability(form){
  return Object.fromEntries(Array.from({length:7},(_,i)=>[i,{
@@ -363,20 +475,14 @@ function adjustmentSubmit(event){
 function profileDetails(profile){
  const athlete=profile.athlete;
  const rows=[
-  athlete?[athlete.name,athlete.birthDate,athlete.heightCm&&athlete.heightCm+' cm',athlete.referenceWeightKg&&'Peso de referencia '+athlete.referenceWeightKg+' kg, pendiente de actualizar'].filter(Boolean).join(' · '):'',
+  athlete?[athlete.name,athlete.birthDate,athlete.age&&!athlete.birthDate&&athlete.age+' años (referencia)',athlete.heightCm&&athlete.heightCm+' cm',athlete.referenceWeightKg&&'Peso de referencia '+athlete.referenceWeightKg+' kg, pendiente de actualizar',athlete.watch].filter(Boolean).join(' · '):'',
   ...(profile.equipment||[]).map(item=>item.name+(item.date?' · '+item.date:'')),
   ...(profile.benchmarks||[]).map(mark=>mark.label+' · '+mark.time),
  ].filter(Boolean);
  return rows.length?`<h2>Perfil deportivo</h2><ul>${rows.map(row=>`<li>${esc(row)}</li>`).join('')}</ul>`:'';
 }
 
-$('#training-import').onchange=async event=>{
- const file=event.target.files[0];
- event.target.value='';
- if(!file)return;
- try {
-  if(file.size>5_000_000)throw Error('El archivo supera el límite de 5 MB.');
-  const bundle=JSON.parse(await file.text());
+function previewImport(bundle){
   const result=previewTrainingImport(data,bundle);
   editing={mode:'training-import',bundle};
   $('#form-content').innerHTML=`<div class="modal-head"><h2>Incorporar historial</h2><button type="button" data-action="close" aria-label="Cerrar">×</button></div>
@@ -384,9 +490,24 @@ $('#training-import').onchange=async event=>{
   ${result.profileAdded.length?'<p>Hay datos de perfil nuevos para incorporar.</p>':''}
   ${result.existing.length?`<h3>Fechas con registros guardados</h3><p>Revisa estas coincidencias en tu historial. Las sesiones ya guardadas tienen prioridad.</p><ul>${result.existing.map(row=>`<li>${esc(row)}</li>`).join('')}</ul>`:''}
   <div class="modal-footer"><button type="button" class="secondary" data-action="close">Cancelar</button><button class="primary" ${result.added.length||result.profileAdded.length?'':'disabled'}>Incorporar datos</button></div>`;
-  $('#editor').showModal();
- } catch(error){toast(error.message);}
+  if(!$('#editor').open)$('#editor').showModal();
+}
+$('#training-import').onchange=async event=>{
+ const file=event.target.files[0];
+ event.target.value='';
+ if(!file)return;
+ try {
+  if(file.size>5_000_000)throw Error('El archivo supera el límite de 5 MB.');
+  previewImport(JSON.parse(await file.text()));
+ }catch(error){toast(error.message);}
 };
+function openPasteImport(){
+ editing={mode:'paste-import'};
+ $('#form-content').innerHTML=`<div class="modal-head"><h2>Pegar historial</h2><button type="button" data-action="close" aria-label="Cerrar">×</button></div>
+ ${area('training-json','Datos de historial de RITMO')}
+ <div class="modal-footer"><button type="button" class="secondary" data-action="close">Cancelar</button><button class="primary">Revisar datos</button></div>`;
+ $('#editor').showModal();
+}
 function applyTrainingImport(){
  try {
   const result=previewTrainingImport(data,editing.bundle);
@@ -436,7 +557,7 @@ function monthCalendar(date){
   if(day<first||day>last){cells.push('<div></div>');continue;}
   const plan=planFor(data,day),report=reportFor(data,day);
   const event=data.profile?.events.find(event=>event.date===day&&!['cancelled','postponed','date_pending'].includes(event.status));
-  cells.push(`<button class="month-day ${report?.type||plan.type}" data-action="month-week" data-date="${day}" ${day===today?'aria-current="date"':''}><strong>${Number(day.slice(-2))}</strong><span>${esc((report?.status!=='skipped'?report?.title:null)||event?.name||plan.title)}</span>${report?`<small>${statuses[report.status]}</small>`:''}</button>`);
+  cells.push(`<button class="month-day ${report?.type||plan.type}" data-action="month-week" data-date="${day}" ${day===today?'aria-current="date"':''}><strong>${Number(day.slice(-2))}</strong><span>${esc((report?.status!=='skipped'?report?.title:null)||event?.name||plan.title)}</span>${report?`<small>${reportStatusLabel(report)}</small>`:''}</button>`);
  }
  return `<div class="month-calendar">${['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'].map(day=>`<strong>${day}</strong>`).join('')}${cells.join('')}</div>`;
 }
@@ -673,4 +794,33 @@ function savedScenarios(){
  if(!scenarios.length)return '';
  return `<h3>Escenarios guardados</h3><div class="table-scroll"><table><thead><tr><th>Escenario</th><th>Fecha</th><th>Sprint</th><th>Olímpico</th></tr></thead><tbody>
  ${scenarios.map(item=>`<tr><th>${esc(item.name)}</th><td>${esc(item.date)}</td><td>${formatTime(estimateTriathlon('sprint',item.parameters)?.total)}</td><td>${formatTime(estimateTriathlon('olympic',item.parameters)?.total)}</td></tr>`).join('')}</tbody></table></div>`;
+}
+
+function muscleDetails(exercise){
+ const groups=exerciseMuscles[exercise.name];
+ return groups?`<p class="muted">Principales · ${esc(groups[0])}${groups[1]?` · Secundarios · ${esc(groups[1])}`:""}</p>`:"";
+}
+function muscleSummary(reports){
+ const totals={};
+ for(const report of reports){
+  for(const exercise of report.exercises||[]){
+   const memberships=exerciseMuscles[exercise.name]?.[0].split(' y ')||[];
+   const count=(exercise.actualSets||[]).filter(set=>set.kind!=='warmup'&&(set.reps>0||set.seconds>0)).length;
+   if(count)for(const group of memberships)totals[group]=(totals[group]||0)+count;
+  }
+ }
+ return Object.keys(totals).length?`<p class="muted">Series efectivas por grupo principal · ${Object.entries(totals).map(([group,count])=>esc(group)+" "+count).join(" · ")}</p>`:"";
+}
+function perSetDetails(exercise,index){
+ return `<details><summary>RIR y notas por serie</summary>${(exercise.actualSets||[]).map((set,i)=>`<fieldset><legend>Serie ${i+1}</legend><div class="form-grid">
+ ${selectField(`set-kind-${index}-${i}`,"Tipo",{effective:"Efectiva",warmup:"Calentamiento"},set.kind||"effective")}
+ ${selectField(`set-unit-${index}-${i}`,'Tipo de peso',{'':'Como en el ejercicio',total:'Peso total','por lado':'Peso por lado',barra:'Peso de barra','peso corporal':'Peso corporal'},set.weightUnit||'')}
+ ${input(`set-planned-weight-${index}-${i}`,'Peso previsto (kg)',set.plannedWeight??exercise.weight,'type="number" step="any" min="0"')}
+ ${input(`set-planned-reps-${index}-${i}`,'Repeticiones previstas',set.plannedReps??exercise.reps,'type="number" min="0"')}
+ ${input(`set-rir-${index}-${i}`,"RIR",set.rir,'type="number" min="0" max="10"')}
+ ${input(`set-rest-${index}-${i}`,"Descanso (s)",set.restSeconds,'type="number" min="0" max="900"')}
+ ${selectField(`set-technique-${index}-${i}`,"Técnica",{"":"Sin indicar",good:"Buena",irregular:"Irregular"},set.technique||"")}
+ ${input(`set-pain-${index}-${i}`,"Molestias",set.pain,'maxlength="120"')}
+ ${input(`set-feeling-${index}-${i}`,"Sensaciones",set.feeling,'maxlength="120"')}
+ </div></fieldset>`).join("")}</details>`;
 }
