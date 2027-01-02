@@ -47,8 +47,9 @@ try {
  await page.getByRole('button',{name:'Añadir reporte'}).click();
  await page.locator('[name=date]').fill('2026-11-04');
  await page.locator('#report-type').selectOption('plyo');
- await page.locator('[name=contacts-0-0]').fill('10');
- await page.locator('[name=reps-0-0]').fill('10');
+ await page.locator('[name=plyo-reps-0-0]').fill('10');
+ assert.match(await page.locator('#plyo-summary').innerText(),/10 contactos/);
+ await page.getByText('Técnica, esfuerzo y sensaciones',{exact:true}).first().click();
  await page.locator('[name=technique-0]').selectOption('buena');
  await page.getByRole('button',{name:'Guardar reporte'}).click();
  assert.match(await page.locator('[data-action=report][data-date="2026-11-04"]').locator('xpath=../..').innerText(),/Pliometría/);

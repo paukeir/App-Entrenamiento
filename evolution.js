@@ -18,12 +18,15 @@ export function strengthSeries(data,cutoff=''){
   if(r.type!=='gym'||r.status==='skipped'||!r.date||r.date<cutoff)continue;
   for(const e of r.exercises||[]){
    if(e.unit==='segundos'||e.distanceMeters!=null)continue;
-   const valid=e.actualSets.filter(s=>s.kind!=='warmup'&&(!s.weightUnit||s.weightUnit===e.unit)&&s.weight!=null&&s.reps>0);
-   if(!valid.length)continue;
-   const key=e.name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase()+'|'+e.unit;
-   if(!groups.has(key))groups.set(key,{key,name:e.name,unit:e.unit,points:[]});
-   const max=Math.max(...valid.map(s=>s.weight));
-   groups.get(key).points.push({date:r.date,value:max,reps:Math.max(...valid.filter(s=>s.weight===max).map(s=>s.reps)),sets:valid.length,volume:valid.reduce((n,s)=>n+s.weight*s.reps,0)});
+   const valid=e.actualSets.filter(s=>s.kind!=='warmup'&&s.weight!=null&&s.reps>0);
+   const units=new Set(valid.map(s=>s.weightUnit||e.unit));
+   for(const unit of units){
+    const sameUnit=valid.filter(s=>(s.weightUnit||e.unit)===unit);
+    const key=e.name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase()+'|'+unit;
+    if(!groups.has(key))groups.set(key,{key,name:e.name,unit,points:[]});
+    const max=Math.max(...sameUnit.map(s=>s.weight));
+    groups.get(key).points.push({date:r.date,value:max,reps:Math.max(...sameUnit.filter(s=>s.weight===max).map(s=>s.reps)),sets:sameUnit.length,volume:sameUnit.reduce((n,s)=>n+s.weight*s.reps,0)});
+   }
   }
  }
  return [...groups.values()].sort((a,b)=>a.name.localeCompare(b.name,'es'));

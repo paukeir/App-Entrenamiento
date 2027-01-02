@@ -90,3 +90,28 @@
 .primary-goal p { margin: .4rem 0 0; line-height: 1.5; }
 #profile-events .priority-event { border-inline-start: .25rem solid #769652; }
 #profile-form > h2:first-child { margin-top: 0; }
+
+.exercise-actions { display: flex; justify-content: flex-end; gap: .25rem; }
+.exercise-actions button { min-width: 44px; min-height: 44px; font-size: 1.15rem; }
+.exercise-actions button:disabled { opacity: .35; }
+.set-header select { width: 100%; }
+.set-header label { font-size: .76rem; }
+.plyo-set { margin: .55rem 0; padding-block: .4rem; border-bottom: 1px solid var(--border, #b9c5be); }
+.muscle-maps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+.muscle-maps h3 { text-align: center; }
+.body-map { display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: .2rem; min-height: 260px; position: relative; padding: 2rem .15rem 1rem; isolation: isolate; }
+.body-map::before { content: ''; position: absolute; inset: .3rem 12%; background: currentColor; opacity: .11; z-index: -1; clip-path: polygon(43% 0,57% 0,63% 10%,59% 17%,69% 19%,79% 23%,96% 54%,89% 57%,71% 36%,67% 49%,72% 56%,67% 98%,54% 98%,50% 63%,46% 98%,33% 98%,28% 56%,33% 49%,29% 36%,11% 57%,4% 54%,21% 23%,31% 19%,41% 17%,37% 10%); }
+.muscle-key { display: flex; flex-wrap: wrap; gap: .35rem; margin-block: .5rem; }
+.muscle-chip { color: #242a24; border: 1px solid #6b716b; border-radius: .45rem; padding: .3rem; font-size: .78rem; line-height: 1.2; background: #e4e6e3; }
+button.muscle-chip { min-height: 44px; }
+.muscle-chip.covered { background: #d3efcd; }
+.muscle-chip.pending { background: #fff0a7; }
+.muscle-chip.priority { background: #ffcd9c; }
+.muscle-chip.overdue { background: #f9bab5; }
+.muscle-chip[aria-pressed="true"] { outline: 2px solid currentColor; outline-offset: -3px; }
+.body-map { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(6, minmax(44px, auto)); align-items: center; gap: .3rem; }
+.body-map .muscle-chip { overflow-wrap: anywhere; }
+@media (max-width: 580px) {
+  .muscle-maps { grid-template-columns: 1fr; }
+  .body-map { max-width: 350px; margin-inline: auto; }
+}

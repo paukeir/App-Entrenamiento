@@ -143,10 +143,12 @@ export function validateData(data){
       for(const [day,slot] of Object.entries(p.availability)){
         if(!/^[0-6]$/.test(day)||!slot||typeof slot!=='object'||Array.isArray(slot))throw Error('Día de disponibilidad no válido.');
         if(slot.minutes!=null&&(!Number.isInteger(slot.minutes)||slot.minutes<0||slot.minutes>600))throw Error('Duración disponible no válida.');
-        for(const key of ['rest','gym','pool','outside','double'])if(slot[key]!=null&&typeof slot[key]!=='boolean')throw Error('Acceso o disponibilidad no válidos.');
+        for(const key of ['rest','gym','pool','outside','double','strength'])if(slot[key]!=null&&typeof slot[key]!=='boolean')throw Error('Acceso o disponibilidad no válidos.');
         for(const key of ['work','commitment'])if(slot[key]!=null&&typeof slot[key]!=='string')throw Error('Horario o compromiso no válidos.');
       }
     }
+    if(p.customExercises!=null&&(!Array.isArray(p.customExercises)||p.customExercises.some(e=>!e||typeof e.name!=='string'||!e.name.trim()||e.name.length>100||!['strength','plyo'].includes(e.category))))throw Error('Catálogo personal no válido.');
+    if(p.strengthRoutines!=null&&(typeof p.strengthRoutines!=='object'||Array.isArray(p.strengthRoutines)||Object.entries(p.strengthRoutines).some(([day,list])=>!/^\d$/.test(day)||Number(day)>6||!Array.isArray(list)||list.some(e=>!e||typeof e.name!=='string'||!Number.isInteger(e.sets)||e.sets<1||e.sets>100))))throw Error('Rutina habitual no válida.');
     if(p.bikeAvailableFrom!=null&&!dateOk(p.bikeAvailableFrom))throw Error('Fecha de disponibilidad de bicicleta no válida.');
     const period=p.temporaryAvailability;
     if(period!=null){
@@ -175,7 +177,7 @@ export function validateData(data){
     ids.add(r.id);if(r.date){if(dates.has(r.date))throw Error('Hay reportes duplicados para un día.');dates.add(r.date);}
     for(const k of ['notes','feeling','reason','splits','duration','pace'])if(r[k]!=null&&typeof r[k]!=='string')throw Error('Texto de reporte no válido.');
     for(const k of ['distance','heartRate','calories','relativeEffort','rpe','cadence','maxCadence','strideLength','elevation','maxHeartRate','movingSeconds','poolLength','laps','strokes','swolf','power','officialSeconds','stravaSeconds','officialDistanceKm','continuousMeters','strokeRate','averageSpeed','maxSpeed','ftp'])if(r[k]!=null&&(!Number.isFinite(r[k])||r[k]<0||(k==='rpe'&&r[k]>10)))throw Error('Métrica no válida.');
-    if(r.plyometricBlock!=null&&(!Array.isArray(r.plyometricBlock)||r.plyometricBlock.some(e=>!e||typeof e.name!=='string'||!Array.isArray(e.actualSets)||e.actualSets.some(s=>!Number.isInteger(s?.contacts)||s.contacts<0))))throw Error('Bloque de pliometría no válido.');
+    if(r.plyometricBlock!=null&&(!Array.isArray(r.plyometricBlock)||r.plyometricBlock.some(e=>!e||typeof e.name!=='string'||!Array.isArray(e.actualSets)||e.actualSets.some(s=>!s||s.contacts!=null&&(!Number.isInteger(s.contacts)||s.contacts<0)))))throw Error('Bloque de pliometría no válido.');
     if(r.splitPhotos!=null&&(!Array.isArray(r.splitPhotos)||r.splitPhotos.length>3||r.splitPhotos.some(photo=>typeof photo!=='string'||photo.length>220000||!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(photo))))throw Error('Las fotos de parciales no tienen un formato compatible.');
     if(r.segments!=null&&(!Array.isArray(r.segments)||r.segments.some(s=>!s||!types.includes(s.type)||s.distance!=null&&(!Number.isFinite(s.distance)||s.distance<0)||s.durationSeconds!=null&&(!Number.isFinite(s.durationSeconds)||s.durationSeconds<0))))throw Error('Tramo de actividad no válido.');
     if(r.exercises!=null){if(!Array.isArray(r.exercises))throw Error('Ejercicios no válidos.');for(const e of r.exercises){if(!e||typeof e.name!=='string'||typeof e.warmup!=='string'||typeof e.unit!=='string'||typeof e.note!=='string'||!Array.isArray(e.actualSets)||typeof e.actualWarmup!=='string')throw Error('Ejercicio no válido.');for(const s of e.actualSets)for(const k of ['weight','reps','seconds','distanceMeters','contacts'])if(s[k]!=null&&(!Number.isFinite(s[k])||s[k]<0))throw Error('Serie no válida.');}}

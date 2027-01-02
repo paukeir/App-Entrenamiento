@@ -88,3 +88,36 @@ En **Mi objetivo → Preferencias de planificación** se puede editar un periodo
 El registro de gimnasio permite indicar calentamiento o serie efectiva, RIR, descanso, técnica, sensaciones y molestias por serie. Una subida requiere alcanzar el rango completo, margen y técnica suficientes y un incremento configurado. Evolución muestra cargas, series, repeticiones, volumen efectivo y comparativas por deporte. La carga de una sesión solo se calcula cuando existen duración y RPE registrados.
 
 Los datos personales adicionales se pueden introducir desde **Pegar historial** o **Incorporar historial**. RITMO muestra una vista previa, conserva los registros coincidentes y completa métricas ausentes cuando coinciden la fecha y la actividad.
+
+### Registro de fuerza y pliometría
+
+Durante una sesión, el lápiz permite editar, sustituir o quitar un ejercicio. Las
+flechas mueven el ejercicio con sus series y notas. «Añadir ejercicio» permite
+buscar por nombre o músculo y «Otro» guarda el nombre en el catálogo personal
+al guardar el reporte. El orden realizado queda en el historial. Para reutilizar
+la estructura en el mismo día de la semana, marca «Actualizar también mi rutina
+habitual». La planificación sigue evaluando disponibilidad y recuperación.
+
+El selector de unidades admite kg y kg/lado sin convertir automáticamente los
+números introducidos. Se aceptan decimales con coma o punto. El peso de barra
+se anota aparte cuando procede. Los borradores se conservan en el navegador
+que inició el registro. Tras guardar el reporte, se sincroniza con la cuenta
+igual que cualquier otro entrenamiento.
+
+Si se programa pliometría, aparece antes de la fuerza. También se puede añadir
+manualmente. Cada aterrizaje bilateral cuenta una vez, los ejercicios anotados
+por pierna suman ambos lados y los saltos reactivos desde caída contabilizan
+el apoyo reactivo y el aterrizaje final. Se pueden corregir contactos por serie.
+La coordinación se registra aparte. La progresión automática inicial aumenta
+como máximo una repetición por serie de un ejercicio tras dos exposiciones
+comparables bien toleradas.
+
+En Evolución, «Equilibrio muscular» muestra cobertura de fuerza en ventanas
+móviles de 7, 14 y 28 días, separando las series directas de las secundarias.
+Configura «Planificar fuerza» en los días de disponibilidad para ajustar el
+número de sesiones. El planificador combina el estímulo reciente, los días
+disponibles, el tiempo de sesión y las restricciones por fatiga y competición.
+
+Las pruebas específicas están en `tests/strength-session.test.js` y
+`tests/browser/strength.mjs`. Ejecuta `npm test` y `npm run test:browser`
+con la aplicación servida localmente.

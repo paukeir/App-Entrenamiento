@@ -1,8 +1,9 @@
+import {balancedStrengthPlan,strengthDays} from './muscle-balance.js';
 import {competitionPlan,phaseFor} from './competition-calendar.js';
 import {adjustPlyometricPlan} from './plyometrics.js';
 import {progressExercise,refreshFutureLoads} from './progression.js';
 import {revisedWeek} from './plan-updates.js';
-import { addDays, monday, weekDates, planFor, reportFor, validateData, firstWeek, fitsAvailability } from './model.js';
+import { availabilityFor, addDays, monday, weekDates, planFor, reportFor, validateData, firstWeek, fitsAvailability } from './model.js';
 
 const pending = plan => /por definir|pendiente de plan/i.test(plan.title);
 export function planningReadiness(data, sourceDate) {
@@ -79,6 +80,11 @@ export function prepareNextWeek(data, sourceDate) {
       if (fatigue || events.length) { plan.intensity = 'suave'; plan.title = 'Rodaje suave · recuperación'; plan.details = 'Ritmo cómodo, sin series ni trabajo rápido. Acorta o detén la sesión si aparecen molestias.'; }
       // Distances, not stale interval instructions, define an increased session.
       if (progress) plan.details += '\nAjuste automático: conserva la estructura e intensidad anterior; no aumentes también el ritmo o las repeticiones de series.';
+    }
+    if(date>='2027-01-04'){
+      const strengthDay=strengthDays(data,date).includes(date);
+      if(strengthDay&&(plan.type==='gym'||availabilityFor(data,date)?.strength===true))plan={...balancedStrengthPlan(data,date,{minutes:Math.min(availabilityFor(data,date)?.minutes??55,60),recoveryNeeded:fatigue,previous:next.plans[addDays(date,-1)],completedPlans:next.plans,asOf:target[0]}),source:'rules',basedOnWeek:source[0],rationale:reason};
+      else if(plan.type==='gym')plan={type:'rest',title:'Descanso',details:'Día fuera de la disponibilidad de fuerza.',source:'rules',basedOnWeek:source[0],rationale:reason};
     }
     if(plan.type==='gym'&&plan.exercises)plan.exercises=plan.exercises.map(e=>progressExercise(e,data.reports,date,{deload:fatigue,nearRace:nearbyRace,references:data.profile.references2027?.strength}));
     if (plan.type === 'gym' && (fatigue || events.length)) {

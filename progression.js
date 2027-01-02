@@ -1,10 +1,10 @@
-const normalized=name=>name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
-export function sameExercise(a,b){return (a.exerciseId&&b.exerciseId?a.exerciseId===b.exerciseId:normalized(a.name)===normalized(b.name))&&a.unit===b.unit&&(a.machineId??null)===(b.machineId??null);}
+import {exerciseKey} from './exercise-catalog.js';
+export function sameExercise(a,b){return (a.exerciseId&&b.exerciseId?a.exerciseId===b.exerciseId:exerciseKey(a.name)===exerciseKey(b.name))&&a.unit===b.unit&&(a.machineId??null)===(b.machineId??null);}
 export function progressExercise(exercise,reports,date,{deload=false,nearRace=false,references=[]}={}){
  const result=structuredClone(exercise);
  if(result.unit==='segundos'||result.distanceMeters!=null)return result;
- const report=[...reports].filter(r=>r.type==='gym'&&r.sport!=='hybrid'&&r.status!=='skipped'&&r.date<date&&r.exercises?.some(e=>sameExercise(e,result))).sort((a,b)=>b.date.localeCompare(a.date))[0];
- const performed=report?.exercises.find(e=>sameExercise(e,result));
+ const report=[...reports].filter(r=>r.type==='gym'&&r.sport!=='hybrid'&&r.status!=='skipped'&&r.date<date&&r.exercises?.some(e=>sameExercise(e,result)&&e.actualSets?.some(s=>s.kind!=='warmup'&&(!s.weightUnit||s.weightUnit===result.unit)&&s.weight!=null&&s.reps>0))).sort((a,b)=>b.date.localeCompare(a.date))[0];
+ const performed=report?.exercises.find(e=>sameExercise(e,result)&&e.actualSets?.some(s=>s.kind!=='warmup'&&(!s.weightUnit||s.weightUnit===result.unit)&&s.weight!=null&&s.reps>0));
  const sets=performed?.actualSets.filter(s=>s.kind!=='warmup'&&(!s.weightUnit||s.weightUnit===result.unit)&&s.weight!=null&&s.reps>0)||[];
  const reference=references.find(ref=>sameExercise(ref,result));
  if(reference&&date>='2026-12-14'&&(!report||report.date<'2026-12-14')&&reference.weight!=null){

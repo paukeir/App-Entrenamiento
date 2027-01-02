@@ -1,4 +1,7 @@
-import {januaryStrength,returnWeek} from './plan-updates.js';
+import {balancedStrengthPlan,strengthDays} from './muscle-balance.js';
+import {initialPlyo} from './exercise-catalog.js';
+import {adjustPlyometricPlan,plyoHistory} from './plyometrics.js';
+import {returnWeek} from './plan-updates.js';
 import {progressExercise} from './progression.js';
 import {competitionPlan} from './competition-calendar.js';
 import { availabilityFor, fitsAvailability, addDays, planFor, reportFor, validateData, weekDates } from './model.js';
@@ -158,10 +161,10 @@ const gymBlocks={
  ],
 };
 
-function adaptiveSession(data,date,recent,recoveryNeeded,previous,preferredType){
+function adaptiveSession(data,date,recent,recoveryNeeded,previous,preferredType,completedPlans,asOf){
  const day=new Date(date+'T12:00Z').getUTCDay();
  const slot=availabilityFor(data,date);
- if(date>='2027-01-04')return seasonSession(data,date,recent,recoveryNeeded,previous,preferredType,day,slot);
+ if(date>='2027-01-04')return seasonSession(data,date,recent,recoveryNeeded,previous,preferredType,day,slot,completedPlans,asOf);
  const defaults={0:'run',1:'rest',2:'gym',3:'rest',4:'run',5:'swim',6:'gym'};
  const type=preferredType||(day===5&&slot?.pool===false?'bike':defaults[day]);
  if(type==='rest'||slot?.minutes===0)return recovery;
@@ -188,32 +191,30 @@ function adaptiveSession(data,date,recent,recoveryNeeded,previous,preferredType)
 }
 
 
-function seasonSession(data,date,recent,recoveryNeeded,previous,preferredType,day,slot){
+function seasonSession(data,date,recent,recoveryNeeded,previous,preferredType,day,slot,completedPlans,asOf){
  const cycling=Boolean(data.profile?.bikeAvailableFrom&&date>=data.profile.bikeAvailableFrom);
  const roles={0:'run',1:'run',2:'gym',3:'run',4:'gym',5:'swim',6:'rest'};
- let type=preferredType||roles[day];
+ const gymDays=strengthDays(data,date);
+ let type=preferredType||(gymDays.includes(date)?'gym':roles[day]==='gym'?'rest':roles[day]);
  if(type==='bike'&&!cycling)type=day===6?'rest':roles[day];
  const recentBreak=Array.from({length:5},(_,i)=>reportFor(data,addDays(date,-i-1))).some(report=>report?.status==='skipped');
  const optionalSwim=day===6&&!recoveryNeeded&&(recentBreak||previous?.type==='rest');
- if(optionalSwim)type='swim';
- if(!preferredType&&cycling&&date>='2027-02-01'&&day===3)type='bike';
- if(!preferredType&&cycling&&date>='2027-05-04'&&day===0)type='bike';
+ if(optionalSwim&&type!=='gym')type='swim';
+ if(!preferredType&&type!=='gym'&&cycling&&date>='2027-02-01'&&day===3)type='bike';
+ if(!preferredType&&type!=='gym'&&cycling&&date>='2027-05-04'&&day===0)type='bike';
  if(slot?.rest||slot?.minutes===0||type==='rest')return recovery;
  const cap=minutes=>Math.min(slot?.minutes??minutes,minutes);
  if(type==='gym'){
-  const lower=day===4&&!recoveryNeeded&&!demandingLegs(previous);
-  if(day===4&&!lower)return recovery;
-  const block=januaryStrength[lower?'lower':'upper'];
-  const recentGym=recent.filter(r=>r.type==='gym'&&r.status==='completed');
-  const returning=recentGym.length<2||recoveryNeeded;
-  const exercises=block.map(e=>progressExercise({...e,sets:returning?Math.min(e.sets,2):e.sets},data.reports,date,{
-   deload:returning,references:data.profile?.references2027?.strength,
-  }));
-  const adapted=recent.some(r=>r.type==='run'&&r.status==='completed'&&r.date>=addDays(date,-7)&&r.feeling!=='Molestias');
-  const plyometrics=lower&&adapted&&!returning&&!recoveryNeeded;
-  const technique=plyometrics?' Antes de las cargas y después de calentar, dedica 5–10 min a 2 × 10 pogo jumps (saltos bajos desde tobillos), 2 × 5 saltos verticales controlados y 2 × 8 laterales con ambos pies. Aterriza suave, descansa entre series y para si hay molestias.':'';
-  return {type,sport:'strength',title:lower?'Fuerza · tren inferior y pelvis':'Fuerza · tren superior y core',
-   durationMinutes:cap(55),exercises,details:(returning?'Semana de readaptación. Reduce series y conserva 2–3 RIR.':'Calienta y usa las últimas cargas válidas. Trabaja con 2–3 RIR.')+technique};
+  const plan=balancedStrengthPlan(data,date,{minutes:cap(60),recoveryNeeded,previous,completedPlans,asOf});
+  const toleratedRun=recent.some(r=>r.type==='run'&&r.status==='completed'&&r.date>=addDays(date,-7)&&r.rpe!=null&&r.rpe<7&&!['Cansado','Molestias'].includes(r.feeling));
+  const recentPlyo=plyoHistory(recent).some(row=>!row.coordination&&row.date>=addDays(date,-6)&&row.date<date);
+  const plannedPlyo=Object.entries(completedPlans||{}).some(([day,p])=>day<date&&day>=addDays(date,-6)&&p.plyometricBlock?.length);
+  const upcomingRace=data.profile.events.some(event=>event.confirmed&&event.date>=date&&event.date<=addDays(date,7));
+  if(plan.strengthFocus!=='upper'&&toleratedRun&&!recoveryNeeded&&!recentPlyo&&!plannedPlyo&&!upcomingRace&&plan.durationMinutes>=45){
+   return adjustPlyometricPlan({...plan,plyometricBlock:initialPlyo,details:plan.details+' Realiza la pliometría después de calentar y antes de las cargas.'},data.reports,date,
+    {hold:recent.some(r=>r.date>=addDays(date,-3)&&(r.rpe>=8||['Cansado','Molestias'].includes(r.feeling)))});
+  }
+  return plan;
  }
  if(type==='swim')return swimSession(recent,date,optionalSwim,cap(35),recoveryNeeded);
  if(type==='bike'){
@@ -271,7 +272,7 @@ function swimSession(recent,date,endurance,minutes,recoveryNeeded){
 function sameSession(current,candidate){
  if(!current)return false;
  const relevant=plan=>[plan.type,plan.title,plan.details,plan.intensity,plan.distanceKm??null,plan.durationMinutes??null,
-  plan.exercises?.map(e=>[e.name,e.weight,e.unit,e.sets,e.reps,e.maxReps])??null];
+  plan.exercises?.map(e=>[e.name,e.weight,e.unit,e.sets,e.reps,e.maxReps])??null,plan.plyometricBlock?.map(e=>[e.name,e.sets,e.reps])??null];
  return JSON.stringify(relevant(current))===JSON.stringify(relevant(candidate));
 }
 
@@ -302,12 +303,12 @@ export function reviewRemainingWeek(data,today,changedDate=today,{includeNext=fa
   const check=data.checkIns?.[date]||data.checkIns?.[prior]||((date<=addDays(today,2))?data.checkIns?.[today]:null);
   const recoveryNeeded=Boolean(hardWeek||strenuous||check?.pain||check?.fatigue>=4||check?.muscleFatigue>=4);
   const undefinedPlan=!current||/por definir|pendiente de plan/i.test(current.title);
-  const generated=current?.source!=='manual'&&(current?.adaptiveSchedule||date>=nextStart&&current?.source==='rules');
+  const generated=current?.source!=='manual'&&(current?.adaptiveSchedule||(date>=nextStart||date>='2027-01-04')&&current?.source==='rules');
   const raceDay=current?.intensity==='carrera'||current?.eventId||data.profile?.events.some(e=>e.confirmed&&(e.competitionDay||e.date)===date);
   if(undefinedPlan&&!raceDay)undefinedDays++;
   const supported=['run','swim','bike','gym','brick'].includes(current?.type);
   if(includeNext&&recent.length&&!raceDay&&(undefinedPlan||generated&&(supported||current.type==='rest'))){
-   let candidate={...adaptiveSession(data,date,recent,recoveryNeeded,previous,supported&&generated&&date<'2027-01-04'?current.type:undefined),adaptiveSchedule:true};
+   let candidate={...adaptiveSession(data,date,recent,recoveryNeeded,previous,supported&&generated&&date<'2027-01-04'?current.type:undefined,changes,today),adaptiveSchedule:true};
    if(date>='2027-01-04'&&weeklyCeiling>0&&candidate.type==='run'){
     const daysInWeek=weekDates(date);
     const reserved=daysInWeek.reduce((sum,day)=>{
